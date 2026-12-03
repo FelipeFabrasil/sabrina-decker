@@ -33,8 +33,7 @@ export default function LoginPage() {
       <div className="login-wrap animate-rise">
         <div className="login-hero">
           <BrandMark href={null} size="login" className="animate-brand" />
-          <h1 className="font-brand login-brand-name">Sabrina Decker</h1>
-          <p className="login-tag">Nail Designer</p>
+          <h1 className="sr-only">Sabrina Decker</h1>
           <p className="login-sub">Acesso da dona</p>
         </div>
 

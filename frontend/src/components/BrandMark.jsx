@@ -1,8 +1,10 @@
 import { Link } from 'react-router-dom'
 
+const LOGO_SRC = '/sabrina-decker-logo.jpg'
+
 const sizes = {
-  header: { width: 40, height: 40, className: 'brand-avatar' },
-  home: { width: 64, height: 64, className: 'brand-avatar home' },
+  header: { width: 44, height: 44, className: 'brand-avatar' },
+  home: { width: 72, height: 72, className: 'brand-avatar home' },
   login: { width: 280, height: 280, className: 'brand-avatar login' },
 }
 
@@ -10,8 +12,8 @@ export function BrandMark({ href = '/', size = 'header', className = '' }) {
   const dims = sizes[size] || sizes.header
   const img = (
     <img
-      src="/brand-mark.svg"
-      alt="Sabrina Decker"
+      src={LOGO_SRC}
+      alt="Sabrina Decker Nails"
       className={dims.className}
       width={dims.width}
       height={dims.height}

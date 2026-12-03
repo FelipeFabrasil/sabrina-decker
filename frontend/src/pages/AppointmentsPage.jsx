@@ -4,12 +4,15 @@ import { api } from '../api'
 import { Alert, Button, ButtonLink, EmptyState, SkeletonList, StatusPill } from '../components/ui'
 import {
   addDays,
+  addMonths,
   appointmentStatusLabel,
+  buildMonthCells,
   formatMonthYearUpper,
   formatTime,
   isSameDay,
   overlapsDay,
   parseLocal,
+  startOfMonth,
   startOfWeek,
   toInputDate,
   weekdayShort,
@@ -21,9 +24,14 @@ function cardTone(status, index) {
   return ['tone-a', 'tone-b', 'tone-c', 'tone-d'][index % 4]
 }
 
+function parseVista(value) {
+  if (value === 'semana' || value === 'mes') return value
+  return 'dia'
+}
+
 export default function AppointmentsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const vista = searchParams.get('vista') === 'semana' ? 'semana' : 'dia'
+  const vista = parseVista(searchParams.get('vista'))
   const dateParam = searchParams.get('data')
   const current = dateParam ? parseLocal(`${dateParam}T12:00:00`) : new Date()
   const today = useMemo(() => new Date(), [])
@@ -38,11 +46,13 @@ export default function AppointmentsPage() {
     () => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)),
     [weekStart],
   )
+  const monthStart = useMemo(() => startOfMonth(current), [dateParam]) // eslint-disable-line react-hooks/exhaustive-deps
+  const monthCells = useMemo(() => buildMonthCells(monthStart), [monthStart])
 
   function setDate(d, nextVista = vista) {
     const q = new URLSearchParams()
     q.set('data', toInputDate(d))
-    if (nextVista === 'semana') q.set('vista', 'semana')
+    if (nextVista === 'semana' || nextVista === 'mes') q.set('vista', nextVista)
     setSearchParams(q)
   }
 
@@ -62,21 +72,28 @@ export default function AppointmentsPage() {
     load()
   }, [])
 
+  const activeItems = useMemo(
+    () => items.filter((a) => a.status !== 'CANCELLED'),
+    [items],
+  )
+
   const countsByDay = useMemo(() => {
     const map = {}
-    for (const day of weekDays) {
+    const days = vista === 'mes' ? monthCells : weekDays
+    for (const day of days) {
       const key = toInputDate(day)
       let n = 0
-      for (const a of items) {
-        if (a.status === 'CANCELLED') continue
+      for (const a of activeItems) {
         if (overlapsDay(parseLocal(a.startsAt), parseLocal(a.endsAt), day)) n += 1
       }
       if (n > 0) map[key] = n
     }
     return map
-  }, [items, weekDays])
+  }, [activeItems, weekDays, monthCells, vista])
 
   const dayLabel = isSameDay(current, today) ? 'HOJE' : weekdayShort(current)
+  const headerTitle =
+    vista === 'mes' ? formatMonthYearUpper(current) : vista === 'semana' ? 'SEMANA' : dayLabel
 
   async function handleCancel(id) {
     if (!window.confirm('Cancelar este agendamento?')) return
@@ -109,6 +126,16 @@ export default function AppointmentsPage() {
     }
   }
 
+  function stepBack() {
+    if (vista === 'mes') setDate(addMonths(monthStart, -1), 'mes')
+    else setDate(addDays(weekStart, -7), vista)
+  }
+
+  function stepForward() {
+    if (vista === 'mes') setDate(addMonths(monthStart, 1), 'mes')
+    else setDate(addDays(weekStart, 7), vista)
+  }
+
   const dayItems = items
     .filter((a) => overlapsDay(parseLocal(a.startsAt), parseLocal(a.endsAt), current))
     .sort((a, b) => parseLocal(a.startsAt) - parseLocal(b.startsAt))
@@ -117,26 +144,20 @@ export default function AppointmentsPage() {
     <div className="agenda-surface animate-fade" style={{ paddingBottom: 96 }}>
       <header className="agenda-toolbar">
         <div>
-          <p className="eyebrow">{formatMonthYearUpper(current)}</p>
-          <h1 className="font-display">{dayLabel}</h1>
+          <p className="eyebrow">
+            {vista === 'mes' ? 'CALENDÁRIO' : formatMonthYearUpper(current)}
+          </p>
+          <h1 className="font-display">{headerTitle}</h1>
           <p className="muted">Sabrina Decker · agenda</p>
         </div>
         <div className="page-actions">
-          <Button
-            variant="secondary"
-            aria-label="Semana anterior"
-            onClick={() => setDate(addDays(weekStart, -7))}
-          >
+          <Button variant="secondary" aria-label="Anterior" onClick={stepBack}>
             ◀
           </Button>
-          <Button variant="secondary" onClick={() => setDate(new Date())}>
+          <Button variant="secondary" onClick={() => setDate(new Date(), vista === 'mes' ? 'mes' : 'dia')}>
             Hoje
           </Button>
-          <Button
-            variant="secondary"
-            aria-label="Próxima semana"
-            onClick={() => setDate(addDays(weekStart, 7))}
-          >
+          <Button variant="secondary" aria-label="Próximo" onClick={stepForward}>
             ▶
           </Button>
           <Button
@@ -151,35 +172,43 @@ export default function AppointmentsPage() {
           >
             Semana
           </Button>
+          <Button
+            variant={vista === 'mes' ? 'primary' : 'secondary'}
+            onClick={() => setDate(current, 'mes')}
+          >
+            Mês
+          </Button>
         </div>
       </header>
 
-      <div className="week-strip">
-        {weekDays.map((day) => {
-          const key = toInputDate(day)
-          const selected = isSameDay(day, current)
-          const count = countsByDay[key] || 0
-          return (
-            <button
-              key={key}
-              type="button"
-              className={`day-chip${selected ? ' selected' : ''}`}
-              aria-pressed={selected}
-              onClick={() => setDate(day, 'dia')}
-            >
-              <span className="wd">{weekdayShort(day)}</span>
-              <span className="dn">{day.getDate()}</span>
-              <span className="dots">
-                {count > 0
-                  ? Array.from({ length: Math.min(count, 3) }).map((_, i) => (
-                      <span key={i} className="dot" />
-                    ))
-                  : null}
-              </span>
-            </button>
-          )
-        })}
-      </div>
+      {vista !== 'mes' ? (
+        <div className="week-strip">
+          {weekDays.map((day) => {
+            const key = toInputDate(day)
+            const selected = isSameDay(day, current)
+            const count = countsByDay[key] || 0
+            return (
+              <button
+                key={key}
+                type="button"
+                className={`day-chip${selected ? ' selected' : ''}`}
+                aria-pressed={selected}
+                onClick={() => setDate(day, 'dia')}
+              >
+                <span className="wd">{weekdayShort(day)}</span>
+                <span className="dn">{day.getDate()}</span>
+                <span className="dots">
+                  {count > 0
+                    ? Array.from({ length: Math.min(count, 3) }).map((_, i) => (
+                        <span key={i} className="dot" />
+                      ))
+                    : null}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      ) : null}
 
       {info ? <Alert tone="ok">{info}</Alert> : null}
       {error ? (
@@ -191,6 +220,73 @@ export default function AppointmentsPage() {
         </Alert>
       ) : null}
       {loading ? <SkeletonList /> : null}
+
+      {!loading && !error && vista === 'mes' ? (
+        <div className="month-board animate-rise">
+          <div className="month-dow">
+            {['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB', 'DOM'].map((d) => (
+              <span key={d}>{d}</span>
+            ))}
+          </div>
+          <div className="month-grid" role="grid" aria-label="Calendário do mês">
+            {monthCells.map((cell, i) => {
+              const key = toInputDate(cell)
+              const inMonth = cell.getMonth() === monthStart.getMonth()
+              const selected = isSameDay(cell, current)
+              const isToday = isSameDay(cell, today)
+              const dayAppts = activeItems
+                .filter((a) => overlapsDay(parseLocal(a.startsAt), parseLocal(a.endsAt), cell))
+                .sort((a, b) => parseLocal(a.startsAt) - parseLocal(b.startsAt))
+              return (
+                <div
+                  key={`${key}-${i}`}
+                  className={`month-cell${inMonth ? '' : ' outside'}${selected ? ' selected' : ''}${isToday ? ' today' : ''}`}
+                >
+                  <div className="month-cell-head">
+                    <button
+                      type="button"
+                      className="month-day-btn"
+                      onClick={() => setDate(cell, 'dia')}
+                      aria-label={`${weekdayShort(cell)} ${cell.getDate()}`}
+                    >
+                      {cell.getDate()}
+                    </button>
+                    <Link
+                      to={`/agenda/novo?data=${key}`}
+                      className="month-add"
+                      aria-label={`Novo em ${key}`}
+                    >
+                      +
+                    </Link>
+                  </div>
+                  <div className="month-cell-body">
+                    {dayAppts.slice(0, 3).map((a, idx) => (
+                      <Link
+                        key={a.id}
+                        to={`/agenda/${a.id}/editar`}
+                        className={`month-chip ${['tone-a', 'tone-b', 'tone-c'][idx % 3]}`}
+                        title={`${formatTime(parseLocal(a.startsAt))}–${formatTime(parseLocal(a.endsAt))} · ${a.clientName}`}
+                      >
+                        <span className="t">{formatTime(parseLocal(a.startsAt))}</span>{' '}
+                        {a.clientName.split(' ')[0]}
+                      </Link>
+                    ))}
+                    {dayAppts.length > 3 ? (
+                      <button
+                        type="button"
+                        className="month-more"
+                        onClick={() => setDate(cell, 'dia')}
+                      >
+                        +{dayAppts.length - 3} mais
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      ) : null}
 
       {!loading && !error && vista === 'dia' ? (
         dayItems.length === 0 ? (
@@ -225,12 +321,13 @@ export default function AppointmentsPage() {
                       <div className="appt-card-actions">
                         <StatusPill status={item.status} />
                         <span className="muted" style={{ fontSize: '0.85rem' }}>
-                          {item.reminderSentAt
-                            ? `Lembrete: enviado`
-                            : `Lembrete: —`}
+                          {item.reminderSentAt ? `Lembrete: enviado` : `Lembrete: —`}
                         </span>
                         {item.status === 'SCHEDULED' ? (
                           <>
+                            <ButtonLink href={`/agenda/${item.id}/editar`} variant="secondary">
+                              Editar / mover
+                            </ButtonLink>
                             <Button variant="secondary" onClick={() => handleReminder(item.id)}>
                               Enviar lembrete
                             </Button>
@@ -274,28 +371,34 @@ export default function AppointmentsPage() {
                 </div>
                 {appts.length === 0 ? <p className="muted">—</p> : null}
                 {appts.map((a, i) => (
-                  <button
+                  <Link
                     key={a.id}
-                    type="button"
+                    to={a.status === 'CANCELLED' ? `/agenda?data=${key}` : `/agenda/${a.id}/editar`}
                     className={`week-chip ${['tone-a', 'tone-b', 'tone-c'][i % 3]}`}
                     style={{
-                      width: '100%',
+                      display: 'block',
                       textAlign: 'left',
-                      border: 'none',
-                      cursor: 'pointer',
+                      textDecoration: 'none',
                       background:
-                        i % 3 === 2
-                          ? 'var(--accent)'
-                          : i % 3 === 0
-                            ? 'var(--sage-soft)'
-                            : 'var(--accent-soft)',
-                      color: i % 3 === 2 ? '#fff' : 'var(--ink)',
+                        a.status === 'CANCELLED'
+                          ? 'var(--cream)'
+                          : i % 3 === 2
+                            ? 'var(--accent)'
+                            : i % 3 === 0
+                              ? 'var(--sage-soft)'
+                              : 'var(--accent-soft)',
+                      color:
+                        a.status === 'CANCELLED'
+                          ? 'var(--muted)'
+                          : i % 3 === 2
+                            ? '#fff'
+                            : 'var(--ink)',
+                      opacity: a.status === 'CANCELLED' ? 0.65 : 1,
                     }}
-                    onClick={() => setDate(day, 'dia')}
                     title={`${appointmentStatusLabel(a.status)} · ${a.clientName}`}
                   >
                     {formatTime(parseLocal(a.startsAt))} {a.clientName.split(' ')[0]}
-                  </button>
+                  </Link>
                 ))}
               </div>
             )

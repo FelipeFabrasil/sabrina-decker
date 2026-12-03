@@ -3,7 +3,7 @@ export const mainNav = [
   {
     href: '/agenda',
     label: 'Agenda',
-    description: 'Horários do dia e da semana',
+    description: 'Calendário, dia, semana e mês',
   },
   {
     href: '/clientes',

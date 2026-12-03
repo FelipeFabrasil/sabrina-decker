@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
+import { BrandMark } from '../components/BrandMark'
+import { Alert, Button, Field } from '../components/ui'
 import { useAuth } from '../AuthContext'
 
 export default function LoginPage() {
@@ -10,7 +12,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
 
   if (isAuthenticated) {
-    return <Navigate to="/agendamentos" replace />
+    return <Navigate to="/" replace />
   }
 
   async function handleSubmit(event) {
@@ -20,7 +22,7 @@ export default function LoginPage() {
     try {
       await login(email, password)
     } catch (err) {
-      setError(err.message || 'Falha no login')
+      setError(err.message || 'Credenciais inválidas')
     } finally {
       setLoading(false)
     }
@@ -28,34 +30,39 @@ export default function LoginPage() {
 
   return (
     <div className="login-page">
-      <div className="login-card">
-        <h1>Sabrina Decker</h1>
-        <p>Área da dona — gerencie agenda, clientes e serviços.</p>
-        <form onSubmit={handleSubmit}>
-          <label>
-            E-mail
+      <div className="login-wrap animate-rise">
+        <div className="login-hero">
+          <BrandMark href={null} size="login" className="animate-brand" />
+          <h1 className="font-brand login-brand-name">Sabrina Decker</h1>
+          <p className="login-tag">Nail Designer</p>
+          <p className="login-sub">Acesso da dona</p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="login-form">
+          <Field label="E-mail">
             <input
+              className="input"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
               autoComplete="username"
             />
-          </label>
-          <label>
-            Senha
+          </Field>
+          <Field label="Senha">
             <input
+              className="input"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
               autoComplete="current-password"
             />
-          </label>
-          {error ? <div className="error">{error}</div> : null}
-          <button type="submit" disabled={loading}>
+          </Field>
+          {error ? <Alert tone="error">{error}</Alert> : null}
+          <Button type="submit" className="btn-primary" disabled={loading} style={{ width: '100%' }}>
             {loading ? 'Entrando…' : 'Entrar'}
-          </button>
+          </Button>
         </form>
       </div>
     </div>

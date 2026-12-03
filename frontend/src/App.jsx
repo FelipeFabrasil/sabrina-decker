@@ -3,7 +3,9 @@ import { useAuth } from './AuthContext'
 import AdminLayout from './pages/AdminLayout'
 import AppointmentsPage from './pages/AppointmentsPage'
 import ClientsPage from './pages/ClientsPage'
+import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
+import NewAppointmentPage from './pages/NewAppointmentPage'
 import ServicesPage from './pages/ServicesPage'
 
 function ProtectedRoute({ children }) {
@@ -26,8 +28,10 @@ export default function App() {
           </ProtectedRoute>
         }
       >
-        <Route index element={<Navigate to="/agendamentos" replace />} />
-        <Route path="agendamentos" element={<AppointmentsPage />} />
+        <Route index element={<HomePage />} />
+        <Route path="agenda" element={<AppointmentsPage />} />
+        <Route path="agenda/novo" element={<NewAppointmentPage />} />
+        <Route path="agendamentos" element={<Navigate to="/agenda" replace />} />
         <Route path="clientes" element={<ClientsPage />} />
         <Route path="servicos" element={<ServicesPage />} />
       </Route>

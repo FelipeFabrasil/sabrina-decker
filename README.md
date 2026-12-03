@@ -1,1 +1,124 @@
-# sabrina-decker
+# Sabrina Decker — Agenda
+
+MVP de agendamento para manicure / nail designer **Sabrina Decker**.
+
+- **Backend:** Java 21 + Spring Boot 3 (REST, JPA, Security JWT)
+- **Frontend:** React + Vite (área admin da dona)
+- **Persistência:** H2 em arquivo por padrão; profile `postgres` pronto
+- **WhatsApp:** integração Evolution API (env-driven; stub quando desligada)
+
+Login é **somente da dona**. Clientes não autenticam no sistema.
+
+## Estrutura
+
+```
+backend/     API Spring Boot
+frontend/    Painel React
+```
+
+## Pré-requisitos
+
+- Java 21+
+- Maven 3.9+ (ou 3.8+)
+- Node.js 20+ / npm
+
+## Como rodar
+
+### 1. Backend
+
+```bash
+cd backend
+cp .env.example .env   # opcional — variáveis também podem ir no shell
+mvn spring-boot:run
+```
+
+API em `http://localhost:8080`.
+
+Login padrão (seed):
+
+| Campo | Valor |
+|-------|-------|
+| E-mail | `sabrina@decker.local` |
+| Senha | `sabrina123` |
+
+Serviços seedados na primeira subida:
+
+- Esmaltação em gel
+- Spa dos pés
+- Alongamento F1 em gel
+- Acrílico
+
+### 2. Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Painel em `http://localhost:5173` (proxy `/api` → `:8080` no Vite).
+
+## Variáveis de ambiente
+
+### Backend (`backend/.env.example`)
+
+| Variável | Descrição | Default |
+|----------|-----------|---------|
+| `SERVER_PORT` | Porta HTTP | `8080` |
+| `OWNER_EMAIL` | E-mail da dona (seed) | `sabrina@decker.local` |
+| `OWNER_PASSWORD` | Senha da dona (seed) | `sabrina123` |
+| `OWNER_NAME` | Nome exibido | `Sabrina Decker` |
+| `JWT_SECRET` | Segredo HMAC JWT (≥32 chars) | valor de exemplo |
+| `JWT_EXPIRATION_MS` | Validade do token | `86400000` |
+| `CORS_ALLOWED_ORIGINS` | Origins permitidas | `http://localhost:5173,...` |
+| `DATABASE_URL` | JDBC URL | H2 file `./data/sabrina-decker` |
+| `DATABASE_USERNAME` | Usuário DB | `sa` |
+| `DATABASE_PASSWORD` | Senha DB | vazio |
+| `DATABASE_DRIVER` | Driver JDBC | `org.h2.Driver` |
+| `SPRING_PROFILES_ACTIVE` | Use `postgres` para Postgres | — |
+| `EVOLUTION_ENABLED` | Liga envio real WhatsApp | `false` |
+| `EVOLUTION_BASE_URL` | Base URL da Evolution API | vazio |
+| `EVOLUTION_API_KEY` | API key (`apikey` header) | vazio |
+| `EVOLUTION_INSTANCE` | Nome da instância | vazio |
+
+### Frontend (`frontend/.env.example`)
+
+| Variável | Descrição |
+|----------|-----------|
+| `VITE_API_BASE_URL` | Base da API. Vazio = mesmo host / proxy Vite |
+
+## Endpoints principais
+
+| Método | Path | Auth | Descrição |
+|--------|------|------|-----------|
+| POST | `/api/auth/login` | não | Login da dona → JWT |
+| GET | `/api/health` | não | Health check |
+| CRUD | `/api/services` | JWT | Serviços |
+| CRUD | `/api/clients` | JWT | Clientes |
+| GET/POST/PUT | `/api/appointments` | JWT | Agendamentos |
+| POST | `/api/appointments/{id}/cancel` | JWT | Cancelar |
+| POST | `/api/appointments/{id}/send-reminder` | JWT | Lembrete WhatsApp |
+
+Com `EVOLUTION_ENABLED=false` (padrão), o send-reminder **registra stub no log** e marca `reminderSentAt` — útil para testar o fluxo sem Evolution.
+
+## Postgres
+
+```bash
+export SPRING_PROFILES_ACTIVE=postgres
+export DATABASE_URL=jdbc:postgresql://localhost:5432/sabrina_decker
+export DATABASE_USERNAME=sabrina
+export DATABASE_PASSWORD=sabrina
+cd backend && mvn spring-boot:run
+```
+
+## O que ainda falta (produto completo)
+
+- Calendário visual / conflitos de horário
+- Agendamento online pelo cliente (sem login)
+- Lembretes automáticos (job/cron) antes do horário
+- Confirmação / reagendamento via WhatsApp
+- Upload de fotos / fichas de unha
+- Controle financeiro e pacotes
+- Deploy (Docker Compose, HTTPS, secrets reais)
+- Troca de senha / reset e auditoria
+- Testes automatizados e CI

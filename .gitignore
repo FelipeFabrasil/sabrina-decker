@@ -1,0 +1,17 @@
+# Backend
+backend/target/
+backend/data/
+backend/.env
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+frontend/.env.local
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+*.log

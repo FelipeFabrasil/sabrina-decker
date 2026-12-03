@@ -95,9 +95,12 @@ Painel em `http://localhost:5173` (proxy `/api` → `:8080` no Vite).
 | GET | `/api/health` | não | Health check |
 | CRUD | `/api/services` | JWT | Serviços |
 | CRUD | `/api/clients` | JWT | Clientes |
-| GET/POST/PUT | `/api/appointments` | JWT | Agendamentos |
+| GET/POST/PUT | `/api/appointments` | JWT | Agendamentos (criação/edição calcula `endsAt` pela duração do serviço e **bloqueia conflitos** com HTTP 409) |
+| POST | `/api/appointments/check-conflict` | JWT | Pré-checagem de conflito (duração do serviço → intervalo) |
 | POST | `/api/appointments/{id}/cancel` | JWT | Cancelar |
 | POST | `/api/appointments/{id}/send-reminder` | JWT | Lembrete WhatsApp |
+
+Agenda admin: vistas **dia / semana / mês**, criar e editar/mover pelo calendário. Conflitos de horário sobrepostos (mesmo slot, duração do serviço) são bloqueados no backend e avisados no formulário.
 
 Com `EVOLUTION_ENABLED=false` (padrão), o send-reminder **registra stub no log** e marca `reminderSentAt` — útil para testar o fluxo sem Evolution.
 
@@ -113,7 +116,6 @@ cd backend && mvn spring-boot:run
 
 ## O que ainda falta (produto completo)
 
-- Calendário visual / conflitos de horário
 - Agendamento online pelo cliente (sem login)
 - Lembretes automáticos (job/cron) antes do horário
 - Confirmação / reagendamento via WhatsApp
@@ -121,4 +123,4 @@ cd backend && mvn spring-boot:run
 - Controle financeiro e pacotes
 - Deploy (Docker Compose, HTTPS, secrets reais)
 - Troca de senha / reset e auditoria
-- Testes automatizados e CI
+- CI contínua

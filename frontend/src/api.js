@@ -53,10 +53,16 @@ export const api = {
     request(`/api/clients/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteClient: (id) => request(`/api/clients/${id}`, { method: 'DELETE' }),
   listAppointments: () => request('/api/appointments'),
+  getAppointment: (id) => request(`/api/appointments/${id}`),
   createAppointment: (body) =>
     request('/api/appointments', { method: 'POST', body: JSON.stringify(body) }),
   updateAppointment: (id, body) =>
     request(`/api/appointments/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  checkConflict: (body) =>
+    request('/api/appointments/check-conflict', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
   cancelAppointment: (id) =>
     request(`/api/appointments/${id}/cancel`, { method: 'POST' }),
   sendReminder: (id) =>

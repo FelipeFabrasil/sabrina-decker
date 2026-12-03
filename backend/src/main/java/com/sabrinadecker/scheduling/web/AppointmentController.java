@@ -3,6 +3,8 @@ package com.sabrinadecker.scheduling.web;
 import com.sabrinadecker.scheduling.service.AppointmentService;
 import com.sabrinadecker.scheduling.web.dto.AppointmentRequest;
 import com.sabrinadecker.scheduling.web.dto.AppointmentResponse;
+import com.sabrinadecker.scheduling.web.dto.ConflictCheckRequest;
+import com.sabrinadecker.scheduling.web.dto.ConflictCheckResponse;
 import com.sabrinadecker.scheduling.web.dto.ReminderResponse;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -29,6 +31,11 @@ public class AppointmentController {
     @GetMapping
     public List<AppointmentResponse> list() {
         return appointmentService.list();
+    }
+
+    @PostMapping("/check-conflict")
+    public ConflictCheckResponse checkConflict(@Valid @RequestBody ConflictCheckRequest request) {
+        return appointmentService.checkConflict(request);
     }
 
     @GetMapping("/{id}")

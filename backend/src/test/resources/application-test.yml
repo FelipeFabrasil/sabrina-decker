@@ -1,0 +1,29 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:sabrina-conflict-test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+  h2:
+    console:
+      enabled: false
+
+app:
+  jwt:
+    secret: test-secret-key-at-least-thirty-two-characters
+    expiration-ms: 3600000
+  owner:
+    email: owner@test.local
+    password: testpass123
+    name: Test Owner
+  cors:
+    allowed-origins: http://localhost:5173
+  evolution:
+    enabled: false
+    base-url:
+    api-key:
+    instance:

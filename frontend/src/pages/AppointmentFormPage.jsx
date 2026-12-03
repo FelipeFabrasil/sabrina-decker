@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import { Alert, Field } from '../components/ui'
 import {
-  addDays,
+  buildMonthCells,
   formatDateLong,
   formatMonthYearUpper,
+  formatTime,
   isSameDay,
   parseLocal,
   toInputDate,
+  toInputTime,
   weekdayShort,
 } from '../lib/format'
 
@@ -18,28 +20,10 @@ const TIME_OPTIONS = Array.from({ length: 28 }, (_, i) => {
   return `${String(hour).padStart(2, '0')}:${min}`
 })
 
-function buildCalendar(monthStart) {
-  const year = monthStart.getFullYear()
-  const month = monthStart.getMonth()
-  const first = new Date(year, month, 1)
-  const startPad = (first.getDay() + 6) % 7
-  const daysInMonth = new Date(year, month + 1, 0).getDate()
-  const cells = []
-  for (let i = 0; i < startPad; i += 1) {
-    cells.push(addDays(first, i - startPad))
-  }
-  for (let d = 1; d <= daysInMonth; d += 1) {
-    cells.push(new Date(year, month, d))
-  }
-  while (cells.length % 7 !== 0) {
-    const last = cells[cells.length - 1]
-    cells.push(addDays(last, 1))
-  }
-  return cells
-}
-
-export default function NewAppointmentPage() {
+export default function AppointmentFormPage() {
   const navigate = useNavigate()
+  const { id } = useParams()
+  const isEdit = Boolean(id)
   const [search] = useSearchParams()
   const presetDate = search.get('data') || toInputDate(new Date())
 
@@ -51,47 +35,130 @@ export default function NewAppointmentPage() {
   const [time, setTime] = useState('09:00')
   const [notes, setNotes] = useState('')
   const [error, setError] = useState('')
+  const [conflictWarn, setConflictWarn] = useState('')
+  const [previewEnd, setPreviewEnd] = useState('')
   const [saving, setSaving] = useState(false)
+  const [loadingEdit, setLoadingEdit] = useState(isEdit)
   const [calMonth, setCalMonth] = useState(() => {
     const d = parseLocal(`${presetDate}T12:00:00`)
     return new Date(d.getFullYear(), d.getMonth(), 1)
   })
 
   useEffect(() => {
-    Promise.all([api.listClients(), api.listServices()])
-      .then(([clientList, serviceList]) => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const [clientList, serviceList] = await Promise.all([
+          api.listClients(),
+          api.listServices(),
+        ])
+        if (cancelled) return
         setClients(clientList)
         const active = serviceList.filter((s) => s.active)
         setServices(active)
-        if (clientList[0]) setClientId(String(clientList[0].id))
-        if (active[0]) setServiceId(String(active[0].id))
-      })
-      .catch((err) => setError(err.message))
-  }, [])
+
+        if (isEdit) {
+          const appt = await api.getAppointment(id)
+          if (cancelled) return
+          setClientId(String(appt.clientId))
+          setServiceId(String(appt.serviceId))
+          const start = parseLocal(appt.startsAt)
+          setDate(toInputDate(start))
+          setTime(toInputTime(start))
+          setNotes(appt.notes || '')
+          setCalMonth(new Date(start.getFullYear(), start.getMonth(), 1))
+          if (appt.status === 'CANCELLED') {
+            setError('Este agendamento está cancelado e não pode ser editado.')
+          }
+        } else {
+          if (clientList[0]) setClientId(String(clientList[0].id))
+          if (active[0]) setServiceId(String(active[0].id))
+        }
+      } catch (err) {
+        if (!cancelled) setError(err.message || 'Falha ao carregar')
+      } finally {
+        if (!cancelled) setLoadingEdit(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [id, isEdit])
 
   const selectedDate = useMemo(() => parseLocal(`${date}T12:00:00`), [date])
-  const calendarCells = useMemo(() => buildCalendar(calMonth), [calMonth])
+  const calendarCells = useMemo(() => buildMonthCells(calMonth), [calMonth])
   const weekdayLabel = weekdayShort(selectedDate)
   const dayNum = selectedDate.getDate()
   const monthShort = formatMonthYearUpper(selectedDate).split(' ')[0].slice(0, 3)
+  const selectedService = services.find((s) => String(s.id) === String(serviceId))
+
+  useEffect(() => {
+    if (!serviceId || !date || !time) {
+      setConflictWarn('')
+      setPreviewEnd('')
+      return
+    }
+    let cancelled = false
+    const handle = setTimeout(async () => {
+      try {
+        const result = await api.checkConflict({
+          serviceId: Number(serviceId),
+          startsAt: `${date}T${time}:00`,
+          excludeId: isEdit ? Number(id) : null,
+        })
+        if (cancelled) return
+        setPreviewEnd(formatTime(parseLocal(result.endsAt)))
+        setConflictWarn(result.conflict ? result.message : '')
+      } catch {
+        if (!cancelled) {
+          setConflictWarn('')
+          if (selectedService) {
+            const start = parseLocal(`${date}T${time}:00`)
+            const end = new Date(start.getTime() + selectedService.durationMinutes * 60000)
+            setPreviewEnd(formatTime(end))
+          }
+        }
+      }
+    }, 280)
+    return () => {
+      cancelled = true
+      clearTimeout(handle)
+    }
+  }, [serviceId, date, time, id, isEdit, selectedService])
 
   async function onSubmit(event) {
     event.preventDefault()
     setSaving(true)
     setError('')
     try {
-      await api.createAppointment({
+      const body = {
         clientId: Number(clientId),
         serviceId: Number(serviceId),
         startsAt: `${date}T${time}:00`,
         notes: notes || null,
-      })
+      }
+      if (isEdit) {
+        await api.updateAppointment(id, body)
+      } else {
+        await api.createAppointment(body)
+      }
       navigate(`/agenda?data=${date}`)
     } catch (err) {
       setError(err.message || 'Falha ao salvar')
+      if (err.status === 409) {
+        setConflictWarn(err.message)
+      }
     } finally {
       setSaving(false)
     }
+  }
+
+  if (loadingEdit) {
+    return (
+      <div className="form-shell agenda-surface animate-fade">
+        <p className="muted">Carregando agendamento…</p>
+      </div>
+    )
   }
 
   return (
@@ -100,7 +167,7 @@ export default function NewAppointmentPage() {
         <Link to={`/agenda?data=${date}`} className="close-btn" aria-label="Fechar">
           ×
         </Link>
-        <h1>NOVO AGENDAMENTO</h1>
+        <h1>{isEdit ? 'EDITAR AGENDAMENTO' : 'NOVO AGENDAMENTO'}</h1>
         <span style={{ width: 40 }} />
       </div>
 
@@ -126,7 +193,14 @@ export default function NewAppointmentPage() {
           </div>
         </Field>
 
-        <Field label="Serviço">
+        <Field
+          label="Serviço"
+          hint={
+            selectedService
+              ? `Duração: ${selectedService.durationMinutes} min${previewEnd ? ` · termina às ${previewEnd}` : ''}`
+              : undefined
+          }
+        >
           <select
             className="input"
             value={serviceId}
@@ -205,6 +279,11 @@ export default function NewAppointmentPage() {
           <div>
             <p className="muted" style={{ margin: '0 0 8px', fontSize: '0.875rem' }}>
               Horário · <span style={{ fontWeight: 500, color: 'var(--ink)' }}>{time}</span>
+              {previewEnd ? (
+                <span style={{ marginLeft: 6 }}>
+                  → <span style={{ fontWeight: 500, color: 'var(--ink)' }}>{previewEnd}</span>
+                </span>
+              ) : null}
             </p>
             <label style={{ display: 'block', marginBottom: 8 }}>
               <span className="sr-only">Horário exato</span>
@@ -224,7 +303,10 @@ export default function NewAppointmentPage() {
                   role="option"
                   aria-selected={t === time}
                   className={`time-option${t === time ? ' selected' : ''}`}
-                  onClick={() => setTime(t)}
+                  onClick={(e) => {
+                    setTime(t)
+                    e.currentTarget.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+                  }}
                 >
                   {t}
                 </button>
@@ -232,6 +314,15 @@ export default function NewAppointmentPage() {
             </div>
           </div>
         </div>
+
+        {conflictWarn ? (
+          <Alert tone="error">
+            {conflictWarn}
+            <div style={{ marginTop: 6, fontSize: '0.85rem' }}>
+              Escolha outro horário. O servidor também bloqueia conflitos.
+            </div>
+          </Alert>
+        ) : null}
 
         <Field label="Observações">
           <textarea
@@ -246,10 +337,14 @@ export default function NewAppointmentPage() {
         {clients.length === 0 ? (
           <Alert tone="warn">Cadastre um cliente antes de agendar.</Alert>
         ) : null}
-        {error ? <Alert tone="error">{error}</Alert> : null}
+        {error && error !== conflictWarn ? <Alert tone="error">{error}</Alert> : null}
 
-        <button type="submit" className="btn btn-primary btn-pill" disabled={saving || !clients.length}>
-          {saving ? 'SALVANDO…' : 'CRIAR AGENDAMENTO'}
+        <button
+          type="submit"
+          className="btn btn-primary btn-pill"
+          disabled={saving || !clients.length || Boolean(conflictWarn)}
+        >
+          {saving ? 'SALVANDO…' : isEdit ? 'SALVAR ALTERAÇÕES' : 'CRIAR AGENDAMENTO'}
         </button>
       </form>
     </div>

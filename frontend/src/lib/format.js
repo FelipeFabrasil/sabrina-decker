@@ -90,10 +90,43 @@ export function startOfWeek(d) {
   return result
 }
 
+export function startOfMonth(d) {
+  return new Date(d.getFullYear(), d.getMonth(), 1)
+}
+
+export function addMonths(d, n) {
+  return new Date(d.getFullYear(), d.getMonth() + n, 1)
+}
+
 export function addDays(d, n) {
   const result = new Date(d)
   result.setDate(result.getDate() + n)
   return result
+}
+
+/** Monday-first month grid cells (includes leading/trailing days). */
+export function buildMonthCells(monthStart) {
+  const year = monthStart.getFullYear()
+  const month = monthStart.getMonth()
+  const first = new Date(year, month, 1)
+  const startPad = (first.getDay() + 6) % 7
+  const daysInMonth = new Date(year, month + 1, 0).getDate()
+  const cells = []
+  for (let i = 0; i < startPad; i += 1) {
+    cells.push(addDays(first, i - startPad))
+  }
+  for (let d = 1; d <= daysInMonth; d += 1) {
+    cells.push(new Date(year, month, d))
+  }
+  while (cells.length % 7 !== 0) {
+    const last = cells[cells.length - 1]
+    cells.push(addDays(last, 1))
+  }
+  return cells
+}
+
+export function rangesOverlap(aStart, aEnd, bStart, bEnd) {
+  return aStart < bEnd && aEnd > bStart
 }
 
 export function formatDateTime(value) {

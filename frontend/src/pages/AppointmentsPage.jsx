@@ -1,61 +1,58 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
+import { Alert, Button, ButtonLink, EmptyState, SkeletonList, StatusPill } from '../components/ui'
+import {
+  addDays,
+  appointmentStatusLabel,
+  formatMonthYearUpper,
+  formatTime,
+  isSameDay,
+  overlapsDay,
+  parseLocal,
+  startOfWeek,
+  toInputDate,
+  weekdayShort,
+} from '../lib/format'
 
-const emptyForm = {
-  clientId: '',
-  serviceId: '',
-  startsAt: '',
-  notes: '',
-}
-
-function statusLabel(status) {
-  switch (status) {
-    case 'SCHEDULED':
-      return 'Agendado'
-    case 'CANCELLED':
-      return 'Cancelado'
-    case 'COMPLETED':
-      return 'Concluído'
-    default:
-      return status
-  }
-}
-
-function formatDateTime(value) {
-  if (!value) return '—'
-  return new Date(value).toLocaleString('pt-BR', {
-    timeZone: 'America/Sao_Paulo',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
+function cardTone(status, index) {
+  if (status === 'COMPLETED') return 'completed'
+  if (status === 'CANCELLED') return 'cancelled'
+  return ['tone-a', 'tone-b', 'tone-c', 'tone-d'][index % 4]
 }
 
 export default function AppointmentsPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const vista = searchParams.get('vista') === 'semana' ? 'semana' : 'dia'
+  const dateParam = searchParams.get('data')
+  const current = dateParam ? parseLocal(`${dateParam}T12:00:00`) : new Date()
+  const today = useMemo(() => new Date(), [])
+
   const [items, setItems] = useState([])
-  const [clients, setClients] = useState([])
-  const [services, setServices] = useState([])
-  const [form, setForm] = useState(emptyForm)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
-  const [loading, setLoading] = useState(true)
+
+  const weekStart = useMemo(() => startOfWeek(current), [dateParam]) // eslint-disable-line react-hooks/exhaustive-deps
+  const weekDays = useMemo(
+    () => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)),
+    [weekStart],
+  )
+
+  function setDate(d, nextVista = vista) {
+    const q = new URLSearchParams()
+    q.set('data', toInputDate(d))
+    if (nextVista === 'semana') q.set('vista', 'semana')
+    setSearchParams(q)
+  }
 
   async function load() {
     setLoading(true)
     setError('')
     try {
-      const [appointments, clientList, serviceList] = await Promise.all([
-        api.listAppointments(),
-        api.listClients(),
-        api.listServices(),
-      ])
-      setItems(appointments)
-      setClients(clientList)
-      setServices(serviceList.filter((s) => s.active))
+      setItems(await api.listAppointments())
     } catch (err) {
-      setError(err.message)
+      setError(err.message || 'Não foi possível carregar a agenda')
     } finally {
       setLoading(false)
     }
@@ -65,24 +62,21 @@ export default function AppointmentsPage() {
     load()
   }, [])
 
-  async function handleSubmit(event) {
-    event.preventDefault()
-    setError('')
-    setInfo('')
-    try {
-      await api.createAppointment({
-        clientId: Number(form.clientId),
-        serviceId: Number(form.serviceId),
-        startsAt: form.startsAt.length === 16 ? `${form.startsAt}:00` : form.startsAt,
-        notes: form.notes || null,
-      })
-      setForm(emptyForm)
-      setInfo('Agendamento criado.')
-      await load()
-    } catch (err) {
-      setError(err.message)
+  const countsByDay = useMemo(() => {
+    const map = {}
+    for (const day of weekDays) {
+      const key = toInputDate(day)
+      let n = 0
+      for (const a of items) {
+        if (a.status === 'CANCELLED') continue
+        if (overlapsDay(parseLocal(a.startsAt), parseLocal(a.endsAt), day)) n += 1
+      }
+      if (n > 0) map[key] = n
     }
-  }
+    return map
+  }, [items, weekDays])
+
+  const dayLabel = isSameDay(current, today) ? 'HOJE' : weekdayShort(current)
 
   async function handleCancel(id) {
     if (!window.confirm('Cancelar este agendamento?')) return
@@ -115,128 +109,207 @@ export default function AppointmentsPage() {
     }
   }
 
-  return (
-    <>
-      <section className="panel">
-        <h2>Novo agendamento</h2>
-        <form onSubmit={handleSubmit}>
-          <div className="grid-form">
-            <label>
-              Cliente
-              <select
-                value={form.clientId}
-                onChange={(e) => setForm({ ...form, clientId: e.target.value })}
-                required
-              >
-                <option value="">Selecione…</option>
-                {clients.map((client) => (
-                  <option key={client.id} value={client.id}>
-                    {client.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Serviço
-              <select
-                value={form.serviceId}
-                onChange={(e) => setForm({ ...form, serviceId: e.target.value })}
-                required
-              >
-                <option value="">Selecione…</option>
-                {services.map((service) => (
-                  <option key={service.id} value={service.id}>
-                    {service.name} ({service.durationMinutes} min)
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Data e hora
-              <input
-                type="datetime-local"
-                value={form.startsAt}
-                onChange={(e) => setForm({ ...form, startsAt: e.target.value })}
-                required
-              />
-            </label>
-          </div>
-          <label>
-            Observações
-            <textarea
-              value={form.notes}
-              onChange={(e) => setForm({ ...form, notes: e.target.value })}
-            />
-          </label>
-          <div className="actions" style={{ marginTop: 12 }}>
-            <button type="submit">Agendar</button>
-          </div>
-        </form>
-        {clients.length === 0 ? (
-          <p className="muted">Cadastre um cliente antes de agendar.</p>
-        ) : null}
-        {error ? <p className="error">{error}</p> : null}
-        {info ? <p className="muted">{info}</p> : null}
-      </section>
+  const dayItems = items
+    .filter((a) => overlapsDay(parseLocal(a.startsAt), parseLocal(a.endsAt), current))
+    .sort((a, b) => parseLocal(a.startsAt) - parseLocal(b.startsAt))
 
-      <section className="panel">
-        <h2>Agenda</h2>
-        {loading ? <p className="muted">Carregando…</p> : null}
-        <table>
-          <thead>
-            <tr>
-              <th>Quando</th>
-              <th>Cliente</th>
-              <th>Serviço</th>
-              <th>Status</th>
-              <th>Lembrete</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => (
-              <tr key={item.id}>
-                <td>
-                  <strong>{formatDateTime(item.startsAt)}</strong>
-                  <div className="muted">até {formatDateTime(item.endsAt)}</div>
-                </td>
-                <td>
-                  {item.clientName}
-                  <div className="muted">{item.clientPhone}</div>
-                </td>
-                <td>{item.serviceName}</td>
-                <td>
-                  <span className={`badge ${item.status.toLowerCase()}`}>
-                    {statusLabel(item.status)}
-                  </span>
-                </td>
-                <td>
-                  {item.reminderSentAt
-                    ? formatDateTime(item.reminderSentAt)
-                    : '—'}
-                </td>
-                <td>
-                  <div className="actions">
-                    {item.status === 'SCHEDULED' ? (
-                      <>
-                        <button type="button" className="secondary" onClick={() => handleReminder(item.id)}>
-                          Enviar lembrete
-                        </button>
-                        <button type="button" className="danger" onClick={() => handleCancel(item.id)}>
-                          Cancelar
-                        </button>
-                      </>
-                    ) : null}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {!loading && items.length === 0 ? (
-          <p className="muted">Nenhum agendamento ainda.</p>
-        ) : null}
-      </section>
-    </>
+  return (
+    <div className="agenda-surface animate-fade" style={{ paddingBottom: 96 }}>
+      <header className="agenda-toolbar">
+        <div>
+          <p className="eyebrow">{formatMonthYearUpper(current)}</p>
+          <h1 className="font-display">{dayLabel}</h1>
+          <p className="muted">Sabrina Decker · agenda</p>
+        </div>
+        <div className="page-actions">
+          <Button
+            variant="secondary"
+            aria-label="Semana anterior"
+            onClick={() => setDate(addDays(weekStart, -7))}
+          >
+            ◀
+          </Button>
+          <Button variant="secondary" onClick={() => setDate(new Date())}>
+            Hoje
+          </Button>
+          <Button
+            variant="secondary"
+            aria-label="Próxima semana"
+            onClick={() => setDate(addDays(weekStart, 7))}
+          >
+            ▶
+          </Button>
+          <Button
+            variant={vista === 'dia' ? 'primary' : 'secondary'}
+            onClick={() => setDate(current, 'dia')}
+          >
+            Dia
+          </Button>
+          <Button
+            variant={vista === 'semana' ? 'primary' : 'secondary'}
+            onClick={() => setDate(current, 'semana')}
+          >
+            Semana
+          </Button>
+        </div>
+      </header>
+
+      <div className="week-strip">
+        {weekDays.map((day) => {
+          const key = toInputDate(day)
+          const selected = isSameDay(day, current)
+          const count = countsByDay[key] || 0
+          return (
+            <button
+              key={key}
+              type="button"
+              className={`day-chip${selected ? ' selected' : ''}`}
+              aria-pressed={selected}
+              onClick={() => setDate(day, 'dia')}
+            >
+              <span className="wd">{weekdayShort(day)}</span>
+              <span className="dn">{day.getDate()}</span>
+              <span className="dots">
+                {count > 0
+                  ? Array.from({ length: Math.min(count, 3) }).map((_, i) => (
+                      <span key={i} className="dot" />
+                    ))
+                  : null}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+
+      {info ? <Alert tone="ok">{info}</Alert> : null}
+      {error ? (
+        <Alert tone="error">
+          {error}{' '}
+          <button type="button" className="btn btn-ghost" onClick={load}>
+            Tentar de novo
+          </button>
+        </Alert>
+      ) : null}
+      {loading ? <SkeletonList /> : null}
+
+      {!loading && !error && vista === 'dia' ? (
+        dayItems.length === 0 ? (
+          <EmptyState
+            message="Nenhum horário neste dia"
+            action={<ButtonLink href={`/agenda/novo?data=${toInputDate(current)}`}>Novo agendamento</ButtonLink>}
+          />
+        ) : (
+          <>
+            <ul className="timeline">
+              {dayItems.map((item, index) => {
+                const start = parseLocal(item.startsAt)
+                const end = parseLocal(item.endsAt)
+                const tone = cardTone(item.status, index)
+                return (
+                  <li key={item.id} className="timeline-item animate-rise">
+                    <span className="timeline-marker">
+                      <span className="inner" />
+                    </span>
+                    <div className={`appt-card ${tone}`}>
+                      <div className="appt-card-top">
+                        <div>
+                          <strong>{item.clientName}</strong>
+                          <div className="meta">
+                            {item.serviceName}
+                            <span style={{ margin: '0 6px', opacity: 0.6 }}>·</span>
+                            {formatTime(start)} – {formatTime(end)}
+                          </div>
+                        </div>
+                        <span className="time">{formatTime(start)}</span>
+                      </div>
+                      <div className="appt-card-actions">
+                        <StatusPill status={item.status} />
+                        <span className="muted" style={{ fontSize: '0.85rem' }}>
+                          {item.reminderSentAt
+                            ? `Lembrete: enviado`
+                            : `Lembrete: —`}
+                        </span>
+                        {item.status === 'SCHEDULED' ? (
+                          <>
+                            <Button variant="secondary" onClick={() => handleReminder(item.id)}>
+                              Enviar lembrete
+                            </Button>
+                            <Button variant="danger" onClick={() => handleCancel(item.id)}>
+                              Cancelar
+                            </Button>
+                          </>
+                        ) : null}
+                      </div>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+            <p
+              className="muted"
+              style={{ marginTop: 32, textAlign: 'center', fontSize: '0.875rem', fontWeight: 500 }}
+            >
+              Fim da agenda deste dia
+            </p>
+          </>
+        )
+      ) : null}
+
+      {!loading && !error && vista === 'semana' ? (
+        <div className="week-board">
+          {weekDays.map((day) => {
+            const key = toInputDate(day)
+            const appts = items
+              .filter((a) => overlapsDay(parseLocal(a.startsAt), parseLocal(a.endsAt), day))
+              .sort((a, b) => parseLocal(a.startsAt) - parseLocal(b.startsAt))
+            return (
+              <div key={key} className="week-col">
+                <div className="week-col-head">
+                  <button type="button" onClick={() => setDate(day, 'dia')}>
+                    {weekdayShort(day)} {day.getDate()}
+                  </button>
+                  <Link to={`/agenda/novo?data=${key}`} style={{ color: 'var(--accent)', fontWeight: 500 }}>
+                    +
+                  </Link>
+                </div>
+                {appts.length === 0 ? <p className="muted">—</p> : null}
+                {appts.map((a, i) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    className={`week-chip ${['tone-a', 'tone-b', 'tone-c'][i % 3]}`}
+                    style={{
+                      width: '100%',
+                      textAlign: 'left',
+                      border: 'none',
+                      cursor: 'pointer',
+                      background:
+                        i % 3 === 2
+                          ? 'var(--accent)'
+                          : i % 3 === 0
+                            ? 'var(--sage-soft)'
+                            : 'var(--accent-soft)',
+                      color: i % 3 === 2 ? '#fff' : 'var(--ink)',
+                    }}
+                    onClick={() => setDate(day, 'dia')}
+                    title={`${appointmentStatusLabel(a.status)} · ${a.clientName}`}
+                  >
+                    {formatTime(parseLocal(a.startsAt))} {a.clientName.split(' ')[0]}
+                  </button>
+                ))}
+              </div>
+            )
+          })}
+        </div>
+      ) : null}
+
+      <Link
+        to={`/agenda/novo?data=${toInputDate(current)}`}
+        className="agenda-fab"
+        aria-label="Novo agendamento"
+      >
+        +
+      </Link>
+    </div>
   )
 }

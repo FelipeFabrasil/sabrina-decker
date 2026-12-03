@@ -1,36 +1,36 @@
-import { NavLink, Outlet } from 'react-router-dom'
+import { Link, Outlet, useLocation } from 'react-router-dom'
+import { BrandMark } from '../components/BrandMark'
 import { useAuth } from '../AuthContext'
 
 export default function AdminLayout() {
   const { user, logout } = useAuth()
+  const location = useLocation()
+  const isHome = location.pathname === '/'
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand-title">Sabrina Decker</div>
-        <p className="brand-sub">Agenda do studio</p>
-        <nav className="nav-list">
-          <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/agendamentos">
-            Agendamentos
-          </NavLink>
-          <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/clientes">
-            Clientes
-          </NavLink>
-          <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/servicos">
-            Serviços
-          </NavLink>
-        </nav>
-      </aside>
-      <main className="main">
-        <div className="topbar">
-          <div>
-            <strong>{user?.name || 'Dona'}</strong>
-            <div className="muted">{user?.email}</div>
+    <div className="app-frame">
+      <header className="app-header">
+        <div className="app-header-inner">
+          <Link to="/" className="brand-link">
+            <BrandMark href={null} />
+            <span className="font-brand brand-name">Sabrina Decker</span>
+          </Link>
+          <div className="header-actions">
+            <span className="header-user">{user?.name || 'Dona'}</span>
+            <button type="button" className="btn btn-ghost" onClick={logout}>
+              Sair
+            </button>
           </div>
-          <button type="button" className="secondary" onClick={logout}>
-            Sair
-          </button>
         </div>
+      </header>
+
+      <main className="app-main">
+        {!isHome ? (
+          <Link to="/" className="back-link">
+            <span aria-hidden>←</span>
+            Voltar
+          </Link>
+        ) : null}
         <Outlet />
       </main>
     </div>

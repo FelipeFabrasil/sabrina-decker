@@ -1,5 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { api } from '../api'
+import {
+  Alert,
+  Button,
+  EmptyState,
+  Field,
+  PageHeader,
+  SkeletonList,
+} from '../components/ui'
 
 const emptyForm = { name: '', phone: '', email: '', notes: '' }
 
@@ -7,6 +15,8 @@ export default function ClientsPage() {
   const [items, setItems] = useState([])
   const [form, setForm] = useState(emptyForm)
   const [editingId, setEditingId] = useState(null)
+  const [showForm, setShowForm] = useState(false)
+  const [query, setQuery] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
 
@@ -16,7 +26,7 @@ export default function ClientsPage() {
     try {
       setItems(await api.listClients())
     } catch (err) {
-      setError(err.message)
+      setError(err.message || 'Falha ao buscar clientes')
     } finally {
       setLoading(false)
     }
@@ -26,6 +36,23 @@ export default function ClientsPage() {
     load()
   }, [])
 
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return items
+    return items.filter(
+      (c) =>
+        c.name?.toLowerCase().includes(q) ||
+        c.phone?.toLowerCase().includes(q) ||
+        c.email?.toLowerCase().includes(q),
+    )
+  }, [items, query])
+
+  function openCreate() {
+    setEditingId(null)
+    setForm(emptyForm)
+    setShowForm(true)
+  }
+
   function startEdit(item) {
     setEditingId(item.id)
     setForm({
@@ -34,11 +61,13 @@ export default function ClientsPage() {
       email: item.email || '',
       notes: item.notes || '',
     })
+    setShowForm(true)
   }
 
   function resetForm() {
     setEditingId(null)
     setForm(emptyForm)
+    setShowForm(false)
   }
 
   async function handleSubmit(event) {
@@ -74,92 +103,120 @@ export default function ClientsPage() {
   }
 
   return (
-    <>
-      <section className="panel">
-        <h2>{editingId ? 'Editar cliente' : 'Novo cliente'}</h2>
-        <form onSubmit={handleSubmit}>
-          <div className="grid-form">
-            <label>
-              Nome
-              <input
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                required
-              />
-            </label>
-            <label>
-              WhatsApp / telefone
-              <input
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                placeholder="11999998888"
-                required
-              />
-            </label>
-            <label>
-              E-mail
-              <input
-                type="email"
-                value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
-              />
-            </label>
-          </div>
-          <label>
-            Observações
-            <textarea
-              value={form.notes}
-              onChange={(e) => setForm({ ...form, notes: e.target.value })}
-            />
-          </label>
-          <div className="actions" style={{ marginTop: 12 }}>
-            <button type="submit">{editingId ? 'Salvar' : 'Criar'}</button>
-            {editingId ? (
-              <button type="button" className="secondary" onClick={resetForm}>
-                Cancelar edição
-              </button>
-            ) : null}
-          </div>
-        </form>
-        {error ? <p className="error">{error}</p> : null}
-      </section>
+    <div className="animate-fade">
+      <PageHeader
+        title="Clientes"
+        subtitle="Cadastro e WhatsApp"
+        actions={
+          <Button type="button" onClick={openCreate}>
+            + Novo cliente
+          </Button>
+        }
+      />
 
-      <section className="panel">
-        <h2>Clientes</h2>
-        {loading ? <p className="muted">Carregando…</p> : null}
-        <table>
-          <thead>
-            <tr>
-              <th>Nome</th>
-              <th>Telefone</th>
-              <th>E-mail</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => (
-              <tr key={item.id}>
-                <td>
-                  <strong>{item.name}</strong>
-                  {item.notes ? <div className="muted">{item.notes}</div> : null}
-                </td>
-                <td>{item.phone}</td>
-                <td>{item.email || '—'}</td>
-                <td>
-                  <div className="actions">
-                    <button type="button" className="secondary" onClick={() => startEdit(item)}>
-                      Editar
-                    </button>
-                    <button type="button" className="danger" onClick={() => handleDelete(item.id)}>
-                      Excluir
-                    </button>
+      <div style={{ marginBottom: 16 }}>
+        <input
+          className="input"
+          placeholder="Buscar por nome ou WhatsApp…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </div>
+
+      {showForm ? (
+        <section className="card inline-form">
+          <h2 className="font-display" style={{ margin: '0 0 16px', fontSize: '1.25rem' }}>
+            {editingId ? 'Editar cliente' : 'Novo cliente'}
+          </h2>
+          <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 16 }}>
+            <div className="grid-form">
+              <Field label="Nome">
+                <input
+                  className="input"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  required
+                />
+              </Field>
+              <Field label="WhatsApp / telefone">
+                <input
+                  className="input"
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  placeholder="11999998888"
+                  required
+                />
+              </Field>
+              <Field label="E-mail">
+                <input
+                  className="input"
+                  type="email"
+                  value={form.email}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                />
+              </Field>
+            </div>
+            <Field label="Observações">
+              <textarea
+                className="input"
+                value={form.notes}
+                onChange={(e) => setForm({ ...form, notes: e.target.value })}
+              />
+            </Field>
+            <div className="page-actions">
+              <Button type="submit">{editingId ? 'Salvar' : 'Criar'}</Button>
+              <Button type="button" variant="secondary" onClick={resetForm}>
+                Cancelar
+              </Button>
+            </div>
+          </form>
+        </section>
+      ) : null}
+
+      {loading ? <SkeletonList /> : null}
+      {error ? <Alert tone="error">{error}</Alert> : null}
+
+      {!loading && !error && filtered.length === 0 ? (
+        <EmptyState
+          message={items.length === 0 ? 'Nenhum cliente' : 'Nenhum resultado na busca'}
+          action={
+            items.length === 0 ? (
+              <Button type="button" onClick={openCreate}>
+                Novo cliente
+              </Button>
+            ) : null
+          }
+        />
+      ) : null}
+
+      {!loading && filtered.length > 0 ? (
+        <ul className="list-panel">
+          {filtered.map((c) => (
+            <li key={c.id} className="list-row" style={{ justifyContent: 'space-between' }}>
+              <div>
+                <div style={{ fontSize: '1.05rem', fontWeight: 600 }}>{c.name}</div>
+                <div className="muted" style={{ marginTop: 4 }}>
+                  {c.phone}
+                  {c.email ? ` · ${c.email}` : ''}
+                </div>
+                {c.notes ? (
+                  <div className="muted" style={{ marginTop: 4, fontSize: '0.875rem' }}>
+                    {c.notes}
                   </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-    </>
+                ) : null}
+              </div>
+              <div className="row-actions">
+                <Button type="button" variant="secondary" onClick={() => startEdit(c)}>
+                  Editar
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => handleDelete(c.id)}>
+                  Excluir
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   )
 }

@@ -1,5 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { api } from '../api'
+import {
+  Alert,
+  Button,
+  EmptyState,
+  Field,
+  PageHeader,
+  SkeletonList,
+  StatusPill,
+} from '../components/ui'
+import { formatMoney } from '../lib/format'
 
 const emptyForm = {
   name: '',
@@ -13,6 +23,8 @@ export default function ServicesPage() {
   const [items, setItems] = useState([])
   const [form, setForm] = useState(emptyForm)
   const [editingId, setEditingId] = useState(null)
+  const [showForm, setShowForm] = useState(false)
+  const [filter, setFilter] = useState('ativos')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
 
@@ -22,7 +34,7 @@ export default function ServicesPage() {
     try {
       setItems(await api.listServices())
     } catch (err) {
-      setError(err.message)
+      setError(err.message || 'Falha ao carregar serviços')
     } finally {
       setLoading(false)
     }
@@ -31,6 +43,17 @@ export default function ServicesPage() {
   useEffect(() => {
     load()
   }, [])
+
+  const visible = useMemo(() => {
+    if (filter === 'ativos') return items.filter((s) => s.active)
+    return items
+  }, [items, filter])
+
+  function openCreate() {
+    setEditingId(null)
+    setForm(emptyForm)
+    setShowForm(true)
+  }
 
   function startEdit(item) {
     setEditingId(item.id)
@@ -41,11 +64,13 @@ export default function ServicesPage() {
       price: item.price ?? '',
       active: item.active,
     })
+    setShowForm(true)
   }
 
   function resetForm() {
     setEditingId(null)
     setForm(emptyForm)
+    setShowForm(false)
   }
 
   async function handleSubmit(event) {
@@ -82,118 +107,132 @@ export default function ServicesPage() {
   }
 
   return (
-    <>
-      <section className="panel">
-        <h2>{editingId ? 'Editar serviço' : 'Novo serviço'}</h2>
-        <form onSubmit={handleSubmit}>
-          <div className="grid-form">
-            <label>
-              Nome
-              <input
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                required
-              />
-            </label>
-            <label>
-              Duração (min)
-              <input
-                type="number"
-                min="15"
-                value={form.durationMinutes}
-                onChange={(e) => setForm({ ...form, durationMinutes: e.target.value })}
-                required
-              />
-            </label>
-            <label>
-              Preço (R$)
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={form.price}
-                onChange={(e) => setForm({ ...form, price: e.target.value })}
-              />
-            </label>
-            <label>
-              Ativo
-              <select
-                value={form.active ? 'yes' : 'no'}
-                onChange={(e) => setForm({ ...form, active: e.target.value === 'yes' })}
-              >
-                <option value="yes">Sim</option>
-                <option value="no">Não</option>
-              </select>
-            </label>
-          </div>
-          <label>
-            Descrição
-            <textarea
-              value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-            />
-          </label>
-          <div className="actions" style={{ marginTop: 12 }}>
-            <button type="submit">{editingId ? 'Salvar' : 'Criar'}</button>
-            {editingId ? (
-              <button type="button" className="secondary" onClick={resetForm}>
-                Cancelar edição
-              </button>
-            ) : null}
-          </div>
-        </form>
-        {error ? <p className="error">{error}</p> : null}
-      </section>
+    <div className="animate-fade">
+      <PageHeader
+        title="Serviços"
+        subtitle="Catálogo, duração e preço"
+        actions={
+          <>
+            <select
+              className="input"
+              style={{ width: 'auto' }}
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            >
+              <option value="ativos">Ativos</option>
+              <option value="todos">Todos</option>
+            </select>
+            <Button type="button" onClick={openCreate}>
+              + Novo
+            </Button>
+          </>
+        }
+      />
 
-      <section className="panel">
-        <h2>Serviços</h2>
-        {loading ? <p className="muted">Carregando…</p> : null}
-        <table>
-          <thead>
-            <tr>
-              <th>Nome</th>
-              <th>Duração</th>
-              <th>Preço</th>
-              <th>Status</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => (
-              <tr key={item.id}>
-                <td>
-                  <strong>{item.name}</strong>
-                  {item.description ? <div className="muted">{item.description}</div> : null}
-                </td>
-                <td>{item.durationMinutes} min</td>
-                <td>
-                  {item.price != null
-                    ? Number(item.price).toLocaleString('pt-BR', {
-                        style: 'currency',
-                        currency: 'BRL',
-                      })
-                    : '—'}
-                </td>
-                <td>
-                  <span className={`badge ${item.active ? 'scheduled' : 'cancelled'}`}>
-                    {item.active ? 'Ativo' : 'Inativo'}
+      {showForm ? (
+        <section className="card inline-form">
+          <h2 className="font-display" style={{ margin: '0 0 16px', fontSize: '1.25rem' }}>
+            {editingId ? 'Editar serviço' : 'Novo serviço'}
+          </h2>
+          <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 16 }}>
+            <div className="grid-form">
+              <Field label="Nome">
+                <input
+                  className="input"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  required
+                />
+              </Field>
+              <Field label="Duração (min)">
+                <input
+                  className="input"
+                  type="number"
+                  min="15"
+                  value={form.durationMinutes}
+                  onChange={(e) => setForm({ ...form, durationMinutes: e.target.value })}
+                  required
+                />
+              </Field>
+              <Field label="Preço (R$)">
+                <input
+                  className="input"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={form.price}
+                  onChange={(e) => setForm({ ...form, price: e.target.value })}
+                />
+              </Field>
+              <Field label="Ativo">
+                <select
+                  className="input"
+                  value={form.active ? 'yes' : 'no'}
+                  onChange={(e) => setForm({ ...form, active: e.target.value === 'yes' })}
+                >
+                  <option value="yes">Sim</option>
+                  <option value="no">Não</option>
+                </select>
+              </Field>
+            </div>
+            <Field label="Descrição">
+              <textarea
+                className="input"
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+              />
+            </Field>
+            <div className="page-actions">
+              <Button type="submit">{editingId ? 'Salvar' : 'Criar'}</Button>
+              <Button type="button" variant="secondary" onClick={resetForm}>
+                Cancelar
+              </Button>
+            </div>
+          </form>
+        </section>
+      ) : null}
+
+      {loading ? <SkeletonList /> : null}
+      {error ? <Alert tone="error">{error}</Alert> : null}
+
+      {!loading && !error && visible.length === 0 ? (
+        <EmptyState
+          message="Cadastre o primeiro serviço"
+          action={
+            <Button type="button" onClick={openCreate}>
+              Novo serviço
+            </Button>
+          }
+        />
+      ) : null}
+
+      {!loading && visible.length > 0 ? (
+        <ul className="list-panel">
+          {visible.map((item) => (
+            <li key={item.id} className="list-row">
+              <span style={{ minWidth: 160, flex: 1, fontSize: '1.05rem', fontWeight: 600 }}>
+                {item.name}
+                {item.description ? (
+                  <span className="muted" style={{ display: 'block', fontWeight: 400, fontSize: '0.875rem' }}>
+                    {item.description}
                   </span>
-                </td>
-                <td>
-                  <div className="actions">
-                    <button type="button" className="secondary" onClick={() => startEdit(item)}>
-                      Editar
-                    </button>
-                    <button type="button" className="danger" onClick={() => handleDelete(item.id)}>
-                      Excluir
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-    </>
+                ) : null}
+              </span>
+              <span className="muted">{item.durationMinutes} min</span>
+              <span className="muted">{formatMoney(item.price)}</span>
+              <StatusPill status={item.active ? 'ativo' : 'inativo'} />
+              <div className="row-actions">
+                <Button type="button" variant="secondary" onClick={() => startEdit(item)}>
+                  Editar
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => handleDelete(item.id)}>
+                  Excluir
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   )
 }

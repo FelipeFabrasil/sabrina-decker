@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <circle cx="32" cy="32" r="32" fill="#f0ddd5"/>
-  <circle cx="32" cy="32" r="28" fill="#fffbf7"/>
-  <text x="32" y="38" text-anchor="middle" font-family="Georgia, serif" font-size="20" fill="#7a4a58">SD</text>
+  <circle cx="32" cy="32" r="32" fill="#f9cfe0"/>
+  <circle cx="32" cy="32" r="28" fill="#fff8fb"/>
+  <text x="32" y="38" text-anchor="middle" font-family="Georgia, serif" font-size="20" fill="#d64f82">SD</text>
 </svg>

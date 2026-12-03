@@ -1,20 +1,20 @@
 :root {
   color-scheme: light;
-  /* Sabrina Decker · nude + dusty mauve (Carol product language, own brand) */
-  --bg: #f7e9de;
-  --panel: #fffbf7;
+  /* Sabrina Decker · clearer elegant rosa / pink */
+  --bg: #fcedf3;
+  --panel: #fff8fb;
   --ink: #333333;
-  --muted: #6b6560;
-  --line: #e8dcd2;
-  --accent: #7a4a58;
-  --accent-deep: #5f3844;
-  --accent-soft: #f0ddd5;
-  --sage: #7a6b66;
-  --sage-soft: #efe8e3;
-  --cream: #f7e9de;
+  --muted: #6d5a63;
+  --line: #f0c8d5;
+  --accent: #d64f82;
+  --accent-deep: #b83866;
+  --accent-soft: #f9cfe0;
+  --sage: #7a6670;
+  --sage-soft: #f7e9ef;
+  --cream: #fcedf3;
   --danger: #b42318;
-  --blush: #e8c9c4;
-  --mauve-mist: #ede0e6;
+  --blush: #f5b8cb;
+  --mauve-mist: #f8deed;
   --ok: #2f6b4f;
   --shadow: 0 24px 60px -28px rgba(51, 51, 51, 0.28);
   --radius: 16px;
@@ -46,10 +46,10 @@ body {
   min-width: 320px;
   color: var(--ink);
   background:
-    radial-gradient(ellipse 85% 55% at 8% -5%, rgba(232, 201, 196, 0.55), transparent 55%),
-    radial-gradient(ellipse 70% 50% at 100% 0%, rgba(237, 224, 230, 0.5), transparent 52%),
-    radial-gradient(circle at 80% 80%, rgba(122, 74, 88, 0.05), transparent 42%),
-    linear-gradient(180deg, #fbf4ed 0%, #f7e9de 48%, #f2e2d6 100%);
+    radial-gradient(ellipse 85% 55% at 8% -5%, rgba(245, 184, 203, 0.55), transparent 55%),
+    radial-gradient(ellipse 70% 50% at 100% 0%, rgba(248, 222, 237, 0.6), transparent 52%),
+    radial-gradient(circle at 80% 80%, rgba(214, 79, 130, 0.07), transparent 42%),
+    linear-gradient(180deg, #fff5f9 0%, #fcedf3 48%, #f8deed 100%);
 }
 
 button,
@@ -139,8 +139,8 @@ a {
   border-radius: 50%;
   background: radial-gradient(
     circle at 40% 40%,
-    rgba(247, 233, 222, 0.95),
-    rgba(232, 201, 196, 0.22) 55%,
+    rgba(252, 237, 243, 0.95),
+    rgba(245, 184, 203, 0.32) 55%,
     transparent 72%
   );
   z-index: 0;
@@ -376,7 +376,7 @@ a {
   font-size: 0.875rem;
   font-weight: 600;
   letter-spacing: 0.16em;
-  box-shadow: 0 12px 28px -10px rgba(122, 74, 88, 0.55);
+  box-shadow: 0 12px 28px -10px rgba(214, 79, 130, 0.45);
 }
 
 .field {
@@ -660,8 +660,8 @@ textarea.input {
   inset: 0;
   z-index: -1;
   background:
-    radial-gradient(circle at 50% 18%, #f7e9de 0%, #f7e9de 28%, transparent 58%),
-    linear-gradient(180deg, #fbf4ed 0%, #f2e2d6 100%);
+    radial-gradient(circle at 50% 18%, #fcedf3 0%, #fcedf3 28%, transparent 58%),
+    linear-gradient(180deg, #fff5f9 0%, #f8deed 100%);
 }
 
 .login-wrap {
@@ -775,7 +775,7 @@ textarea.input {
   transform: scale(1.02);
   background: var(--accent);
   color: #fff;
-  box-shadow: 0 10px 24px -12px rgba(122, 74, 88, 0.7);
+  box-shadow: 0 10px 24px -12px rgba(214, 79, 130, 0.55);
 }
 
 .day-chip .wd {
@@ -1002,7 +1002,7 @@ textarea.input {
   color: #fff;
   font-size: 1.875rem;
   line-height: 1;
-  box-shadow: 0 12px 28px -8px rgba(122, 74, 88, 0.65);
+  box-shadow: 0 12px 28px -8px rgba(214, 79, 130, 0.5);
   transition: transform 160ms ease, background 160ms ease;
 }
 

@@ -1,22 +1,22 @@
 :root {
   color-scheme: light;
-  /* Sabrina Decker · rose gold / blush brand palette */
-  --bg: #fdf0ed;
-  --panel: #fff9f7;
-  --ink: #5b2c2c;
-  --muted: #7d4f4f;
-  --line: #e9c8bf;
-  --accent: #c48e82;
-  --accent-deep: #a65d57;
-  --accent-soft: #f5e0db;
-  --sage: #7d4f4f;
-  --sage-soft: #f7ebe8;
-  --cream: #fceae6;
+  /* Sabrina Decker · soft pink / elegant rose brand palette */
+  --bg: #fdf2f7;
+  --panel: #fff8fb;
+  --ink: #5a2a3a;
+  --muted: #8a5a6a;
+  --line: #f0c9d6;
+  --accent: #be4a6e;
+  --accent-deep: #a63d5c;
+  --accent-soft: #f9d4e2;
+  --sage: #7a5563;
+  --sage-soft: #f7e8ef;
+  --cream: #fceaf2;
   --danger: #b42318;
-  --blush: #e9c8bf;
-  --mauve-mist: #f8e8e4;
+  --blush: #f0b8cb;
+  --mauve-mist: #f8e4ee;
   --ok: #2f6b4f;
-  --shadow: 0 24px 60px -28px rgba(91, 44, 44, 0.22);
+  --shadow: 0 24px 60px -28px color-mix(in srgb, var(--ink) 22%, transparent);
   --radius: 16px;
   font-family: 'Source Sans 3', 'Segoe UI', sans-serif;
   color: var(--ink);
@@ -46,10 +46,10 @@ body {
   min-width: 320px;
   color: var(--ink);
   background:
-    radial-gradient(ellipse 85% 55% at 8% -5%, rgba(233, 200, 191, 0.55), transparent 55%),
-    radial-gradient(ellipse 70% 50% at 100% 0%, rgba(248, 232, 228, 0.65), transparent 52%),
-    radial-gradient(circle at 80% 80%, rgba(196, 142, 130, 0.08), transparent 42%),
-    linear-gradient(180deg, #fff9f7 0%, #fdf0ed 48%, #f8e8e4 100%);
+    radial-gradient(ellipse 85% 55% at 8% -5%, color-mix(in srgb, var(--blush) 55%, transparent), transparent 55%),
+    radial-gradient(ellipse 70% 50% at 100% 0%, color-mix(in srgb, var(--mauve-mist) 65%, transparent), transparent 52%),
+    radial-gradient(circle at 80% 80%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 42%),
+    linear-gradient(180deg, var(--panel) 0%, var(--bg) 48%, var(--mauve-mist) 100%);
 }
 
 button,
@@ -139,8 +139,8 @@ a {
   border-radius: 50%;
   background: radial-gradient(
     circle at 40% 40%,
-    rgba(253, 240, 237, 0.95),
-    rgba(233, 200, 191, 0.36) 55%,
+    color-mix(in srgb, var(--bg) 95%, transparent),
+    color-mix(in srgb, var(--blush) 36%, transparent) 55%,
     transparent 72%
   );
   z-index: 0;
@@ -215,13 +215,13 @@ a {
   flex-shrink: 0;
   border-radius: 999px;
   object-fit: cover;
-  box-shadow: 0 8px 18px -12px rgba(91, 44, 44, 0.35);
+  box-shadow: 0 8px 18px -12px color-mix(in srgb, var(--ink) 35%, transparent);
 }
 
 .brand-avatar.home {
   height: 72px;
   width: 72px;
-  box-shadow: 0 10px 24px -14px rgba(91, 44, 44, 0.28);
+  box-shadow: 0 10px 24px -14px color-mix(in srgb, var(--ink) 28%, transparent);
 }
 
 .brand-avatar.login {
@@ -230,7 +230,7 @@ a {
   aspect-ratio: 1;
   border-radius: 999px;
   object-fit: cover;
-  box-shadow: 0 18px 40px -18px rgba(91, 44, 44, 0.35);
+  box-shadow: 0 18px 40px -18px color-mix(in srgb, var(--ink) 35%, transparent);
 }
 
 .brand-name {
@@ -279,7 +279,7 @@ a {
   font-size: 1rem;
   font-weight: 500;
   color: var(--ink);
-  box-shadow: 0 8px 20px -16px rgba(91, 44, 44, 0.28);
+  box-shadow: 0 8px 20px -16px color-mix(in srgb, var(--ink) 28%, transparent);
   transition: border-color 160ms ease, color 160ms ease;
 }
 
@@ -414,7 +414,7 @@ a {
   font-size: 0.875rem;
   font-weight: 600;
   letter-spacing: 0.16em;
-  box-shadow: 0 12px 28px -10px rgba(196, 142, 130, 0.45);
+  box-shadow: 0 12px 28px -10px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
 .field {
@@ -659,7 +659,7 @@ textarea.input {
 
 .nav-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 16px 36px -20px rgba(91, 44, 44, 0.22);
+  box-shadow: 0 16px 36px -20px color-mix(in srgb, var(--ink) 22%, transparent);
 }
 
 .nav-card h2 {
@@ -704,8 +704,8 @@ textarea.input {
   inset: 0;
   z-index: -1;
   background:
-    radial-gradient(circle at 50% 18%, #fdf0ed 0%, #fceae6 28%, transparent 58%),
-    linear-gradient(180deg, #fff9f7 0%, #f8e8e4 100%);
+    radial-gradient(circle at 50% 18%, var(--bg) 0%, var(--cream) 28%, transparent 58%),
+    linear-gradient(180deg, var(--panel) 0%, var(--mauve-mist) 100%);
 }
 
 .login-wrap {
@@ -923,7 +923,7 @@ textarea.input {
   border: 1px solid var(--line);
   border-radius: 14px;
   padding: 4px;
-  background: rgba(255, 249, 247, 0.85);
+  background: color-mix(in srgb, var(--panel) 85%, transparent);
   gap: 4px;
 }
 
@@ -939,7 +939,7 @@ textarea.input {
 }
 
 .agenda-vista .btn-primary {
-  box-shadow: 0 8px 18px -12px rgba(196, 142, 130, 0.55);
+  box-shadow: 0 8px 18px -12px color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
 @media (min-width: 768px) {
@@ -1019,7 +1019,7 @@ textarea.input {
   transform: scale(1.02);
   background: var(--accent);
   color: #fff;
-  box-shadow: 0 10px 24px -12px rgba(196, 142, 130, 0.5);
+  box-shadow: 0 10px 24px -12px color-mix(in srgb, var(--accent) 50%, transparent);
 }
 
 .day-chip .wd {
@@ -1280,7 +1280,7 @@ textarea.input {
 
 .month-cell.selected {
   border-color: var(--accent);
-  box-shadow: 0 10px 22px -14px rgba(196, 142, 130, 0.5);
+  box-shadow: 0 10px 22px -14px color-mix(in srgb, var(--accent) 50%, transparent);
 }
 
 .month-cell-head {
@@ -1409,7 +1409,7 @@ textarea.input {
   color: #fff;
   font-size: 1.875rem;
   line-height: 1;
-  box-shadow: 0 12px 28px -8px rgba(196, 142, 130, 0.48);
+  box-shadow: 0 12px 28px -8px color-mix(in srgb, var(--accent) 48%, transparent);
   transition: transform 160ms ease, background 160ms ease;
 }
 
@@ -1802,7 +1802,7 @@ textarea.input {
 
 .slot-row.selected {
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent-soft, #f8e7e2) 70%, var(--panel));
+  background: color-mix(in srgb, var(--accent-soft) 70%, var(--panel));
   transform: translateY(-1px);
 }
 

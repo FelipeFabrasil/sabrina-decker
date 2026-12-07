@@ -19,8 +19,16 @@ public class OwnerUser {
     @Column(nullable = false, unique = true, length = 180)
     private String email;
 
-    @Column(nullable = false)
+    /** Null until the owner sets a password via invite code (first access). */
+    @Column
     private String passwordHash;
+
+    /**
+     * Nullable so Hibernate {@code ddl-auto: update} can add the column on volumes
+     * that already have rows. Null means "not forced". See {@link #needsPasswordSetup()}.
+     */
+    @Column
+    private Boolean mustChangePassword;
 
     @Column(nullable = false, length = 120)
     private String name;
@@ -46,6 +54,21 @@ public class OwnerUser {
 
     public void setPasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
+    }
+
+    public boolean isMustChangePassword() {
+        return Boolean.TRUE.equals(mustChangePassword);
+    }
+
+    public void setMustChangePassword(boolean mustChangePassword) {
+        this.mustChangePassword = mustChangePassword;
+    }
+
+    public boolean needsPasswordSetup() {
+        if (passwordHash == null || passwordHash.isBlank()) {
+            return true;
+        }
+        return Boolean.TRUE.equals(mustChangePassword);
     }
 
     public String getName() {

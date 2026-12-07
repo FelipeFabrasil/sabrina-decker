@@ -74,6 +74,23 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     }),
+  authStatus: (email) =>
+    request(`/api/auth/status?email=${encodeURIComponent(email)}`),
+  setupPassword: (email, inviteCode, password) =>
+    request('/api/auth/setup-password', {
+      method: 'POST',
+      body: JSON.stringify({ email, inviteCode, password }),
+    }),
+  resetPassword: (email, inviteCode, password) =>
+    request('/api/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ email, inviteCode, password }),
+    }),
+  changePassword: (currentPassword, newPassword) =>
+    request('/api/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
   health: () => request('/api/health'),
   listServices: () => request('/api/services'),
   downloadPriceCatalog: () =>

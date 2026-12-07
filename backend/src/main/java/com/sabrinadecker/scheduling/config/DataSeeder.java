@@ -34,7 +34,8 @@ public class DataSeeder implements CommandLineRunner {
     @Value("${app.owner.email}")
     private String ownerEmail;
 
-    @Value("${app.owner.password}")
+    /** Legacy bootstrap only — first access uses invite code, not this password. */
+    @Value("${app.owner.password:}")
     private String ownerPassword;
 
     @Value("${app.owner.name}")
@@ -55,16 +56,47 @@ public class DataSeeder implements CommandLineRunner {
         seedServices();
     }
 
+    /**
+     * Sabrina — login by email; first access uses {@code OWNER_INVITE_CODE}.
+     * Existing rows that still have the legacy seed password are moved to invite setup.
+     */
     private void seedOwner() {
-        if (ownerUserRepository.existsByEmailIgnoreCase(ownerEmail)) {
+        String email = ownerEmail == null ? "" : ownerEmail.trim();
+        Optional<OwnerUser> existing = ownerUserRepository.findByEmailIgnoreCase(email);
+
+        if (existing.isPresent()) {
+            OwnerUser owner = existing.get();
+            boolean changed = false;
+            if (ownerName != null && !ownerName.equals(owner.getName())) {
+                owner.setName(ownerName);
+                changed = true;
+                log.info("Owner name updated to: {}", ownerName);
+            }
+            // Legacy seed password → first-access invite setup (owner creates her own).
+            if (owner.getPasswordHash() != null
+                    && ownerPassword != null
+                    && !ownerPassword.isBlank()
+                    && passwordEncoder.matches(ownerPassword, owner.getPasswordHash())) {
+                owner.setPasswordHash(null);
+                owner.setMustChangePassword(true);
+                changed = true;
+                log.info(
+                        "Seed password removed; {} must create a password with OWNER_INVITE_CODE",
+                        email);
+            }
+            if (changed) {
+                ownerUserRepository.save(owner);
+            }
             return;
         }
+
         OwnerUser owner = new OwnerUser();
-        owner.setEmail(ownerEmail);
+        owner.setEmail(email);
         owner.setName(ownerName);
-        owner.setPasswordHash(passwordEncoder.encode(ownerPassword));
+        owner.setPasswordHash(null);
+        owner.setMustChangePassword(true);
         ownerUserRepository.save(owner);
-        log.info("Owner account seeded: {}", ownerEmail);
+        log.info("Owner account seeded without password (first access with invite): {}", email);
     }
 
     private void seedServices() {

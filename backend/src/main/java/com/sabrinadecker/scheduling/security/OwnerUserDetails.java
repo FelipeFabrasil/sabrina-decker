@@ -10,9 +10,12 @@ import org.springframework.security.core.userdetails.UserDetails;
 public class OwnerUserDetails implements UserDetails {
 
     private final OwnerUser owner;
+    private final String passwordHash;
 
     public OwnerUserDetails(OwnerUser owner) {
         this.owner = owner;
+        // Never null for Spring Security matching; empty hash cannot match a real password.
+        this.passwordHash = owner.getPasswordHash() != null ? owner.getPasswordHash() : "";
     }
 
     public OwnerUser getOwner() {
@@ -26,7 +29,7 @@ public class OwnerUserDetails implements UserDetails {
 
     @Override
     public String getPassword() {
-        return owner.getPasswordHash();
+        return passwordHash;
     }
 
     @Override

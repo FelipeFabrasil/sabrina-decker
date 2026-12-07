@@ -1,13 +1,19 @@
 import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { BrandMark } from '../components/BrandMark'
+import { PasswordField } from '../components/PasswordField'
 import { Alert, Button, Field } from '../components/ui'
 import { useAuth } from '../AuthContext'
 
+const DEFAULT_EMAIL = 'sabrina@decker.local'
+
 export default function LoginPage() {
-  const { isAuthenticated, login } = useAuth()
-  const [email, setEmail] = useState('sabrina@decker.local')
-  const [password, setPassword] = useState('sabrina123')
+  const { isAuthenticated, login, setupPassword, resetPassword, checkPasswordStatus } = useAuth()
+  const [step, setStep] = useState('email') // email | login | setup | reset
+  const [email, setEmail] = useState(DEFAULT_EMAIL)
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [inviteCode, setInviteCode] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -15,7 +21,34 @@ export default function LoginPage() {
     return <Navigate to="/" replace />
   }
 
-  async function handleSubmit(event) {
+  function clearSecrets() {
+    setPassword('')
+    setConfirmPassword('')
+    setInviteCode('')
+  }
+
+  function backToEmail() {
+    setStep('email')
+    clearSecrets()
+    setError('')
+  }
+
+  async function onContinueEmail(event) {
+    event.preventDefault()
+    setError('')
+    setLoading(true)
+    try {
+      const needsSetup = await checkPasswordStatus(email)
+      clearSecrets()
+      setStep(needsSetup ? 'setup' : 'login')
+    } catch (err) {
+      setError(err.message || 'Não foi possível verificar o e-mail')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function onLogin(event) {
     event.preventDefault()
     setError('')
     setLoading(true)
@@ -28,41 +61,212 @@ export default function LoginPage() {
     }
   }
 
+  async function onSetup(event) {
+    event.preventDefault()
+    setError('')
+    if (password.length < 8) {
+      setError('A senha deve ter pelo menos 8 caracteres')
+      return
+    }
+    if (password !== confirmPassword) {
+      setError('As senhas não coincidem')
+      return
+    }
+    setLoading(true)
+    try {
+      await setupPassword(email, inviteCode, password)
+    } catch (err) {
+      setError(err.message || 'Não foi possível criar a senha')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function onReset(event) {
+    event.preventDefault()
+    setError('')
+    if (password.length < 8) {
+      setError('A senha deve ter pelo menos 8 caracteres')
+      return
+    }
+    if (password !== confirmPassword) {
+      setError('As senhas não coincidem')
+      return
+    }
+    setLoading(true)
+    try {
+      await resetPassword(email, inviteCode, password)
+    } catch (err) {
+      setError(err.message || 'Não foi possível redefinir a senha')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const subtitle =
+    step === 'setup'
+      ? 'Criar senha'
+      : step === 'reset'
+        ? 'Redefinir senha'
+        : 'Acesso da dona'
+
   return (
     <div className="login-page">
       <div className="login-wrap animate-rise">
         <div className="login-hero">
           <BrandMark href={null} size="login" className="animate-brand" />
           <h1 className="sr-only">Sabrina Decker</h1>
-          <p className="login-sub">Acesso da dona</p>
+          <p className="login-sub">{subtitle}</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="login-form">
-          <Field label="E-mail">
-            <input
-              className="input"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              autoComplete="username"
-            />
-          </Field>
-          <Field label="Senha">
-            <input
-              className="input"
-              type="password"
+        {step === 'email' ? (
+          <form onSubmit={onContinueEmail} className="login-form">
+            <Field label="E-mail">
+              <input
+                className="input"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                autoComplete="username"
+                autoFocus
+              />
+            </Field>
+            {error ? <Alert tone="error">{error}</Alert> : null}
+            <Button type="submit" className="btn-primary" disabled={loading} style={{ width: '100%' }}>
+              {loading ? 'Verificando…' : 'Continuar'}
+            </Button>
+          </form>
+        ) : null}
+
+        {step === 'login' ? (
+          <form onSubmit={onLogin} className="login-form">
+            <Field label="E-mail">
+              <input className="input" type="email" value={email} readOnly autoComplete="username" />
+            </Field>
+            <PasswordField
+              label="Senha"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              required
               autoComplete="current-password"
+              autoFocus
             />
-          </Field>
-          {error ? <Alert tone="error">{error}</Alert> : null}
-          <Button type="submit" className="btn-primary" disabled={loading} style={{ width: '100%' }}>
-            {loading ? 'Entrando…' : 'Entrar'}
-          </Button>
-        </form>
+            {error ? <Alert tone="error">{error}</Alert> : null}
+            <Button type="submit" className="btn-primary" disabled={loading} style={{ width: '100%' }}>
+              {loading ? 'Entrando…' : 'Entrar'}
+            </Button>
+            <button
+              type="button"
+              className="login-link"
+              onClick={() => {
+                clearSecrets()
+                setError('')
+                setStep('reset')
+              }}
+            >
+              Esqueci minha senha
+            </button>
+            <button type="button" className="login-link muted" onClick={backToEmail}>
+              Trocar e-mail
+            </button>
+          </form>
+        ) : null}
+
+        {step === 'setup' ? (
+          <form onSubmit={onSetup} className="login-form">
+            <p className="login-hint">
+              Primeiro acesso: use o código de convite e escolha a senha que quiser.
+            </p>
+            <Field label="E-mail">
+              <input className="input" type="email" value={email} readOnly autoComplete="username" />
+            </Field>
+            <Field label="Código de convite">
+              <input
+                className="input"
+                type="text"
+                value={inviteCode}
+                onChange={(e) => setInviteCode(e.target.value)}
+                required
+                autoComplete="one-time-code"
+                autoFocus
+              />
+            </Field>
+            <PasswordField
+              label="Nova senha"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="new-password"
+              minLength={8}
+              hint="Mínimo de 8 caracteres"
+            />
+            <PasswordField
+              label="Confirmar senha"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              autoComplete="new-password"
+              minLength={8}
+            />
+            {error ? <Alert tone="error">{error}</Alert> : null}
+            <Button type="submit" className="btn-primary" disabled={loading} style={{ width: '100%' }}>
+              {loading ? 'Salvando…' : 'Criar senha e entrar'}
+            </Button>
+            <button type="button" className="login-link muted" onClick={backToEmail}>
+              Trocar e-mail
+            </button>
+          </form>
+        ) : null}
+
+        {step === 'reset' ? (
+          <form onSubmit={onReset} className="login-form">
+            <p className="login-hint">
+              Use o mesmo código de convite do primeiro acesso para criar uma nova senha.
+            </p>
+            <Field label="E-mail">
+              <input className="input" type="email" value={email} readOnly autoComplete="username" />
+            </Field>
+            <Field label="Código de convite">
+              <input
+                className="input"
+                type="text"
+                value={inviteCode}
+                onChange={(e) => setInviteCode(e.target.value)}
+                required
+                autoComplete="one-time-code"
+                autoFocus
+              />
+            </Field>
+            <PasswordField
+              label="Nova senha"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="new-password"
+              minLength={8}
+              hint="Mínimo de 8 caracteres"
+            />
+            <PasswordField
+              label="Confirmar senha"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              autoComplete="new-password"
+              minLength={8}
+            />
+            {error ? <Alert tone="error">{error}</Alert> : null}
+            <Button type="submit" className="btn-primary" disabled={loading} style={{ width: '100%' }}>
+              {loading ? 'Salvando…' : 'Redefinir senha e entrar'}
+            </Button>
+            <button
+              type="button"
+              className="login-link muted"
+              onClick={() => {
+                clearSecrets()
+                setError('')
+                setStep('login')
+              }}
+            >
+              Voltar ao login
+            </button>
+          </form>
+        ) : null}
       </div>
     </div>
   )

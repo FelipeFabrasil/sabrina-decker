@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from './AuthContext'
+import AccountPage from './pages/AccountPage'
 import AdminLayout from './pages/AdminLayout'
 import AppointmentFormPage from './pages/AppointmentFormPage'
 import AppointmentsPage from './pages/AppointmentsPage'
@@ -35,6 +36,7 @@ export default function App() {
         <Route path="agendamentos" element={<Navigate to="/agenda" replace />} />
         <Route path="clientes" element={<ClientsPage />} />
         <Route path="servicos" element={<ServicesPage />} />
+        <Route path="conta" element={<AccountPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

@@ -713,6 +713,74 @@ textarea.input {
   box-shadow: var(--shadow);
 }
 
+.login-hint {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.login-link {
+  border: 0;
+  background: transparent;
+  color: var(--accent-deep, var(--ink));
+  font: inherit;
+  font-size: 0.95rem;
+  text-align: center;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 0;
+}
+
+.login-link.muted {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.login-link.muted:hover {
+  text-decoration: underline;
+}
+
+.password-field {
+  position: relative;
+  display: block;
+}
+
+.password-input {
+  padding-right: 48px;
+}
+
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.password-toggle:hover,
+.password-toggle[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--accent-soft);
+}
+
+.account-form {
+  max-width: 28rem;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
 .agenda-toolbar {
   display: flex;
   flex-wrap: wrap;

@@ -1,0 +1,329 @@
+# Deploy Sabrina Decker Nails — Hostinger VPS
+
+Guia em PT-BR para colocar o app **inteiro** (Vite/React + Spring Boot + Postgres + Evolution/WhatsApp) no ar em um VPS Hostinger com Ubuntu e SSH.
+
+Arquivos deste caminho:
+
+| Arquivo | Uso |
+|---------|-----|
+| `docker-compose.prod.yml` | Stack de produção |
+| `.env.production.example` | Modelo de segredos (copie para `.env` na VPS) |
+| `deploy/Caddyfile` | HTTPS Let’s Encrypt → nginx (Vite estático) |
+| `backend/Dockerfile` | Build da API Spring |
+| `frontend/Dockerfile` | Build Vite + nginx (proxy `/api`) |
+
+---
+
+## Importante: precisa ser VPS (não hospedagem compartilhada)
+
+Este projeto usa **Docker** (Java, Node/nginx, Postgres, Evolution). Em **hospedagem compartilhada** / “Web Hosting” da Hostinger **não** dá para rodar isso.
+
+No hPanel, confirme um plano **VPS** (KVM) com:
+
+- Acesso **root** por **SSH**
+- Ubuntu 22.04 ou 24.04
+- IP público fixo
+- Ideal: **≥ 4 GB RAM** (recomendado **8 GB** se for subir Evolution + Spring juntos)
+
+Se comprou só shared hosting, faça upgrade / troque para **VPS** antes de seguir.
+
+---
+
+## Visão da stack na VPS
+
+```
+Internet → Caddy :443 (HTTPS)
+              ↓
+         nginx :80  (arquivos Vite + proxy /api → Spring)
+              ↓
+         Spring :8080 → Postgres do app
+                      → Evolution :8081 → WhatsApp
+```
+
+Portas **públicas**: só `22` (SSH), `80` e `443`.  
+Postgres, Redis e Evolution **não** ficam expostos na internet.
+
+Login é **somente da dona** (Sabrina). Clientes não autenticam no sistema.
+
+**WhatsApp:** use uma instância Evolution **própria** (`EVOLUTION_INSTANCE=sabrina-decker`). Não reutilize a instância da Carol / Estética Deichmann.
+
+---
+
+## 1. Confirmar no hPanel (Hostinger)
+
+1. Entre no [hPanel](https://hpanel.hostinger.com) → **VPS**.
+2. Anote:
+   - **IP público**
+   - SO = Ubuntu
+   - Usuário root (ou o usuário que a Hostinger mostrar)
+   - Senha root **ou** chave SSH que você cadastrou
+3. Se ainda não tiver chave SSH no PC:
+
+```bash
+# no seu PC (macOS / Linux / Git Bash)
+ssh-keygen -t ed25519 -C "felipe-hostinger-sabrina"
+# cole a chave .pub no hPanel → VPS → SSH keys
+```
+
+4. Teste o login:
+
+```bash
+ssh root@SEU_IP_PUBLICO
+```
+
+Segredos (senha root, chave privada, tokens) vão só em **Cursor Secrets** / gerenciador local — **nunca** no chat, PR ou Git.
+
+---
+
+## 2. Preparar o servidor
+
+Na VPS (como root):
+
+### 2.1 Atualizar e firewall
+
+```bash
+apt update && apt upgrade -y
+apt install -y ufw ca-certificates curl git openssl
+
+ufw allow OpenSSH
+ufw allow 80/tcp
+ufw allow 443/tcp
+ufw --force enable
+ufw status
+```
+
+### 2.2 Instalar Docker + Compose
+
+```bash
+curl -fsSL https://get.docker.com | sh
+docker version
+docker compose version
+```
+
+### 2.3 (Opcional) Usuário sem root
+
+```bash
+adduser felipe
+usermod -aG sudo,docker felipe
+# copie sua chave para /home/felipe/.ssh/authorized_keys
+```
+
+---
+
+## 3. Clonar o repositório
+
+```bash
+cd /opt
+git clone https://github.com/FelipeFabrasil/sabrina-decker.git
+cd sabrina-decker
+```
+
+Repo privado: use um **Personal Access Token** do GitHub no lugar da senha (não cole o token em chat/PR). Preferível: **deploy key** só-leitura no GitHub.
+
+---
+
+## 4. Configurar o `.env` de produção
+
+```bash
+cp .env.production.example .env
+nano .env   # ou vim
+```
+
+Preencha **obrigatoriamente**:
+
+| Variável | Exemplo / como gerar |
+|----------|----------------------|
+| `DOMAIN` | `agenda.seudominio.com.br` (já com DNS apontando, ou ajuste depois) |
+| `POSTGRES_PASSWORD` | senha forte só do banco do app |
+| `JWT_SECRET` | `openssl rand -hex 32` |
+| `OWNER_EMAIL` | e-mail real da dona (login) |
+| `OWNER_PASSWORD` | senha forte da dona (seed no 1º boot) |
+| `CORS_ALLOWED_ORIGINS` | `https://agenda.seudominio.com.br` |
+| `EVOLUTION_API_KEY` | `openssl rand -hex 32` |
+| `EVOLUTION_POSTGRES_PASSWORD` | senha forte (só rede Docker) |
+| `EVOLUTION_INSTANCE` | `sabrina-decker` (**não** reutilizar a da Carol) |
+
+Não use senhas de desenvolvimento no `.env` de produção. O seed só cria a dona se aquele `OWNER_EMAIL` ainda não existir no banco.
+
+`EVOLUTION_BASE_URL` e `EVOLUTION_SERVER_URL` já apontam para `http://evolution-api:8081` (rede interna). Não precisa publicar a Evolution na internet.
+
+---
+
+## 5. DNS (antes do HTTPS)
+
+No registrador do domínio (Hostinger Domínios ou outro):
+
+1. Crie um registro **A**:
+   - Nome/host: `agenda` (ou `@` se for o domínio raiz)
+   - Valor: **IP da VPS**
+   - TTL: 300 (ou default)
+2. Aguarde propagar (`dig +short agenda.seudominio.com.br` deve mostrar o IP).
+3. Confirme que `DOMAIN` no `.env` é exatamente esse hostname (sem `https://`, sem barra).
+
+O Caddy só emite o certificado Let’s Encrypt se o DNS já apontar para a VPS e as portas 80/443 estiverem abertas.
+
+**Sem domínio ainda?** Suba a stack sem Caddy (seção 10) e acesse pelo IP na porta 8088 só para teste; para produção use domínio + HTTPS.
+
+---
+
+## 6. Subir a stack
+
+Na raiz do repo (`/opt/sabrina-decker`):
+
+```bash
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+Primeiro build (Maven + Vite) demora vários minutos. Acompanhe:
+
+```bash
+docker compose -f docker-compose.prod.yml ps
+docker compose -f docker-compose.prod.yml logs -f api
+# Ctrl+C para sair dos logs
+```
+
+Health da API (de dentro da rede Docker):
+
+```bash
+docker compose -f docker-compose.prod.yml exec api \
+  sh -c 'wget -qO- http://127.0.0.1:8080/api/health || true'
+```
+
+Se a imagem JRE não tiver `wget`, teste pelo Caddy depois do DNS:
+
+```bash
+curl -sS https://SEU_DOMINIO/api/health
+# esperado: {"status":"ok","app":"sabrina-decker"}
+```
+
+Site: `https://SEU_DOMINIO` → tela de login da dona.
+
+---
+
+## 7. Parear WhatsApp (Evolution)
+
+Resumo na VPS (instância **Sabrina**, separada da Carol):
+
+### 7.1 Criar instância
+
+```bash
+cd /opt/sabrina-decker
+export EVOLUTION_API_KEY="$(grep '^EVOLUTION_API_KEY=' .env | cut -d= -f2-)"
+export INSTANCE="$(grep '^EVOLUTION_INSTANCE=' .env | cut -d= -f2-)"
+
+# Chama a Evolution pela rede Docker (sem abrir porta pública)
+docker run --rm --network sabrina-net curlimages/curl:8.5.0 \
+  -s -X POST "http://evolution-api:8081/instance/create" \
+  -H "apikey: ${EVOLUTION_API_KEY}" \
+  -H "Content-Type: application/json" \
+  -d "{\"instanceName\":\"${INSTANCE}\",\"qrcode\":true,\"integration\":\"WHATSAPP-BAILEYS\"}"
+```
+
+### 7.2 QR no celular da manicure
+
+1. Obtenha o QR (`/instance/connect/${INSTANCE}` se não veio na criação).
+2. No celular: **WhatsApp → Aparelhos conectados → Conectar um aparelho**.
+3. Confirme estado `open` / connected.
+
+### 7.3 Spring já aponta para Evolution
+
+No `docker-compose.prod.yml`, a API recebe `EVOLUTION_BASE_URL=http://evolution-api:8081` e a mesma `EVOLUTION_API_KEY` / `EVOLUTION_INSTANCE`. Depois do pareamento, teste **Enviar lembrete** na agenda.
+
+Sem as três variáveis (ou com `EVOLUTION_ENABLED=false`), a API fica em **modo stub** (não envia WhatsApp de verdade).
+
+### 7.4 Lembretes automáticos (~24h)
+
+Com Evolution pareada, o job interno envia lembretes para agendamentos `SCHEDULED` cujo horário está dentro de `REMINDER_HOURS_BEFORE` (padrão **24h**), sem duplicar (`reminderSentAt`). Reagendar limpa o marcador para permitir novo lembrete.
+
+---
+
+## 8. Cutover (checklist de go-live)
+
+1. [ ] Stack Hostinger no ar: `https://SEU_DOMINIO/api/health` → ok  
+2. [ ] Login da dona funciona (`OWNER_EMAIL` / senha forte do `.env`)  
+3. [ ] Clientes, serviços e agenda ok  
+4. [ ] WhatsApp pareado; teste de lembrete ok  
+5. [ ] Avisar Sabrina do **endereço** (favoritos / atalho no celular)  
+6. [ ] Backup do Postgres configurado (seção 11)
+
+---
+
+## 9. UptimeRobot (opcional)
+
+1. Conta em [uptimerobot.com](https://uptimerobot.com) (plano free ok).
+2. Monitor **HTTPS** → `https://SEU_DOMINIO/api/health` a cada 5 min.
+3. Alerta por e-mail/Telegram se falhar.
+
+---
+
+## 10. Sem domínio / só IP (teste)
+
+Para validar Docker antes do DNS:
+
+```bash
+# sobe tudo menos o Caddy
+docker compose -f docker-compose.prod.yml up -d --build \
+  postgres api web evolution-postgres evolution-redis evolution-api
+
+# publica o nginx temporariamente (só para teste; feche depois)
+docker compose -f docker-compose.prod.yml run -d --name sabrina-web-tmp \
+  -p 8088:80 --network sabrina-net \
+  web
+```
+
+Acesse `http://SEU_IP:8088`, libere `8088/tcp` no UFW só enquanto testa, depois remova a publicação e use só Caddy.
+
+---
+
+## 11. Operação do dia a dia
+
+```bash
+cd /opt/sabrina-decker
+
+# status
+docker compose -f docker-compose.prod.yml ps
+
+# logs
+docker compose -f docker-compose.prod.yml logs -f --tail=100 api web evolution-api
+
+# atualizar código
+git pull
+docker compose -f docker-compose.prod.yml up -d --build
+
+# backup rápido do Postgres do app
+docker compose -f docker-compose.prod.yml exec -T postgres \
+  pg_dump -U sabrina -d sabrina_decker -F c > backup-$(date +%F).dump
+```
+
+Guarde backups fora da VPS (PC ou object storage). Ajuste `-U` / banco se mudou `POSTGRES_USER` / `POSTGRES_DB` no `.env`.
+
+---
+
+## 12. Troubleshooting
+
+| Sintoma | O que checar |
+|---------|----------------|
+| Caddy não sobe / sem HTTPS | DNS A aponta para o IP? Portas 80/443 no UFW? `DOMAIN` correto no `.env`? `docker logs sabrina-decker-caddy` |
+| Site abre, `/api` 502 | `docker logs sabrina-decker-api`; API ainda buildando? Postgres healthy? |
+| API não conecta no banco | `POSTGRES_PASSWORD` igual no `.env`? Container `postgres` up? Profile `postgres` ativo? |
+| WhatsApp stub | `EVOLUTION_ENABLED=true` e as três `EVOLUTION_*` no `.env`? `docker compose ... up -d` de novo após editar `.env` |
+| QR conecta no número da Carol | Instância errada — use `EVOLUTION_INSTANCE=sabrina-decker` e celular da Sabrina |
+| QR não conecta | IPv4 ok na VPS; recreate Evolution; apague instância e crie de novo |
+| Pouca RAM / OOM | Suba o plano VPS; reduza `JAVA_OPTS`; `docker stats` |
+| Clone privado falhou | PAT ou deploy key; não use senha da conta GitHub |
+
+---
+
+## 13. Checklist rápido
+
+- [ ] VPS Ubuntu + SSH root + IP
+- [ ] UFW: 22, 80, 443
+- [ ] Docker instalado
+- [ ] Repo clonado em `/opt/sabrina-decker`
+- [ ] `.env` preenchido a partir de `.env.production.example` (sem senhas de demo)
+- [ ] DNS A → IP da VPS
+- [ ] `docker compose -f docker-compose.prod.yml up -d --build`
+- [ ] Evolution pareada (instância **Sabrina**) + teste WhatsApp
+- [ ] Lembretes 24h conferidos / monitor opcional
+
+Segredos **nunca** vão no Git. O arquivo `.env` já está no `.gitignore`.

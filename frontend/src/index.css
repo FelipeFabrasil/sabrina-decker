@@ -1190,6 +1190,17 @@ textarea.input {
   padding-bottom: 40px;
 }
 
+.form-shell-wide {
+  max-width: 36rem;
+}
+
+.booking-lead {
+  margin: -12px 0 8px;
+  text-align: center;
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
 .form-shell-top {
   display: flex;
   align-items: center;
@@ -1306,6 +1317,11 @@ textarea.input {
   font-weight: 600;
 }
 
+.cal-day.has-slot:not(.selected) {
+  box-shadow: inset 0 -3px 0 var(--accent-deep);
+  font-weight: 600;
+}
+
 .cal-day:not(.selected):hover {
   background: var(--accent-soft);
 }
@@ -1379,6 +1395,77 @@ textarea.input {
 .slot-list {
   display: grid;
   gap: 10px;
+}
+
+.slot-list-selected {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--accent-soft) 55%, var(--panel)), var(--panel));
+}
+
+.slot-empty {
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 45%, var(--line));
+  color: var(--muted);
+  text-align: center;
+  font-size: 0.9rem;
+}
+
+.agenda-send-panel {
+  display: grid;
+  gap: 16px;
+}
+
+.agenda-send-kicker {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent-deep);
+}
+
+.agenda-send-title {
+  margin: 0;
+  font-size: 1.65rem;
+  line-height: 1.2;
+}
+
+.agenda-send-lead {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.agenda-message-preview {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--panel) 88%, #fff);
+  padding: 14px 16px;
+  box-shadow: var(--shadow);
+}
+
+.agenda-message-preview pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.agenda-send-actions {
+  display: grid;
+  gap: 10px;
+}
+
+.agenda-send-actions .btn-pill {
+  width: 100%;
+  text-align: center;
+  justify-content: center;
 }
 
 .slot-list-head {

@@ -58,6 +58,7 @@ export default function AppointmentFormPage() {
   const isEdit = Boolean(id)
   const [search] = useSearchParams()
   const presetDate = search.get('data') || toInputDate(new Date())
+  const presetClientId = search.get('cliente') || ''
 
   const [clients, setClients] = useState([])
   const [services, setServices] = useState([])
@@ -120,7 +121,14 @@ export default function AppointmentFormPage() {
             setError('Este agendamento está cancelado e não pode ser editado.')
           }
         } else {
-          if (clientList[0]) setClientId(String(clientList[0].id))
+          const presetClient = presetClientId
+            ? clientList.find((c) => String(c.id) === String(presetClientId))
+            : null
+          if (presetClient) {
+            setClientId(String(presetClient.id))
+          } else if (clientList[0]) {
+            setClientId(String(clientList[0].id))
+          }
           const defaultServiceId = active[0] ? String(active[0].id) : ''
           if (active[0]) setServiceId(defaultServiceId)
           setDraft((prev) => ({
@@ -137,7 +145,7 @@ export default function AppointmentFormPage() {
     return () => {
       cancelled = true
     }
-  }, [id, isEdit])
+  }, [id, isEdit, presetClientId])
 
   const editorDate = isEdit ? date : draft.date
   const editorTime = isEdit ? time : draft.time

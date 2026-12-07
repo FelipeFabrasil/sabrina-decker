@@ -1506,6 +1506,16 @@ textarea.input {
     padding: 16px 18px;
   }
 
+  .list-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .row-actions {
+    margin-left: 0;
+    width: 100%;
+  }
+
   .page-header {
     align-items: flex-start;
   }
@@ -1524,6 +1534,7 @@ textarea.input {
   flex-wrap: wrap;
   gap: 8px;
   margin-left: auto;
+  align-items: center;
 }
 
 .btn-sm {

@@ -3,6 +3,7 @@ import { api } from '../api'
 import {
   Alert,
   Button,
+  ButtonLink,
   EmptyState,
   Field,
   PageHeader,
@@ -207,6 +208,9 @@ export default function ClientsPage() {
                 ) : null}
               </div>
               <div className="row-actions">
+                <ButtonLink href={`/agenda/novo?cliente=${c.id}`}>
+                  Agendar
+                </ButtonLink>
                 <Button type="button" variant="secondary" onClick={() => startEdit(c)}>
                   Editar
                 </Button>

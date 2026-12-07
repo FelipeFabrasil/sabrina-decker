@@ -119,6 +119,45 @@ class AppointmentConflictTest {
     }
 
     @Test
+    void cancelledRemainsInAgendaList() {
+        LocalDateTime start = LocalDateTime.of(2030, 5, 15, 9, 0);
+        AppointmentResponse created =
+                appointmentService.create(new AppointmentRequest(clientId, serviceId, start, null));
+        AppointmentResponse cancelled = appointmentService.cancel(created.id());
+
+        assertThat(cancelled.status()).isEqualTo(AppointmentStatus.CANCELLED);
+        assertThat(appointmentService.list())
+                .extracting(AppointmentResponse::id)
+                .contains(created.id());
+        assertThat(appointmentService.get(created.id()).status())
+                .isEqualTo(AppointmentStatus.CANCELLED);
+    }
+
+    @Test
+    void deleteRemovesFromAgendaAndFreesSlot() {
+        LocalDateTime start = LocalDateTime.of(2030, 5, 16, 10, 0);
+        AppointmentResponse created =
+                appointmentService.create(new AppointmentRequest(clientId, serviceId, start, null));
+
+        appointmentService.delete(created.id());
+
+        assertThat(appointmentService.list())
+                .extracting(AppointmentResponse::id)
+                .doesNotContain(created.id());
+        assertThatThrownBy(() -> appointmentService.get(created.id()))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(
+                        ex ->
+                                assertThat(((ResponseStatusException) ex).getStatusCode())
+                                        .isEqualTo(HttpStatus.NOT_FOUND));
+
+        AppointmentResponse replacement =
+                appointmentService.create(
+                        new AppointmentRequest(otherClientId, serviceId, start, null));
+        assertThat(replacement.status()).isEqualTo(AppointmentStatus.SCHEDULED);
+    }
+
+    @Test
     void checkConflictReportsOverlapBeforeSave() {
         LocalDateTime start = LocalDateTime.of(2030, 5, 14, 16, 0);
         appointmentService.create(new AppointmentRequest(clientId, serviceId, start, null));

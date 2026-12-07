@@ -104,6 +104,8 @@ export const api = {
     }),
   cancelAppointment: (id) =>
     request(`/api/appointments/${id}/cancel`, { method: 'POST' }),
+  deleteAppointment: (id) =>
+    request(`/api/appointments/${id}`, { method: 'DELETE' }),
   sendReminder: (id) =>
     request(`/api/appointments/${id}/send-reminder`, { method: 'POST' }),
 }

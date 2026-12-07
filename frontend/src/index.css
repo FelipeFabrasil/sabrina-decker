@@ -1105,6 +1105,13 @@ textarea.input {
   color: #fff;
 }
 
+.month-chip.cancelled {
+  background: var(--cream);
+  color: var(--muted);
+  opacity: 0.75;
+  text-decoration: line-through;
+}
+
 .month-more {
   border: none;
   background: transparent;

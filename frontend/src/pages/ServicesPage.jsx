@@ -9,7 +9,7 @@ import {
   SkeletonList,
   StatusPill,
 } from '../components/ui'
-import { formatMoney } from '../lib/format'
+import { formatMoney, formatPriceCatalogText } from '../lib/format'
 
 const emptyForm = {
   name: '',
@@ -19,6 +19,23 @@ const emptyForm = {
   active: true,
 }
 
+async function copyText(text) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text)
+    return
+  }
+  const area = document.createElement('textarea')
+  area.value = text
+  area.setAttribute('readonly', '')
+  area.style.position = 'fixed'
+  area.style.left = '-9999px'
+  document.body.appendChild(area)
+  area.select()
+  const ok = document.execCommand('copy')
+  area.remove()
+  if (!ok) throw new Error('Não foi possível copiar')
+}
+
 export default function ServicesPage() {
   const [items, setItems] = useState([])
   const [form, setForm] = useState(emptyForm)
@@ -26,7 +43,9 @@ export default function ServicesPage() {
   const [showForm, setShowForm] = useState(false)
   const [filter, setFilter] = useState('ativos')
   const [error, setError] = useState('')
+  const [info, setInfo] = useState('')
   const [loading, setLoading] = useState(true)
+  const [copying, setCopying] = useState(false)
   const [exporting, setExporting] = useState(false)
 
   async function load() {
@@ -107,6 +126,21 @@ export default function ServicesPage() {
     }
   }
 
+  async function handleCopyCatalog() {
+    setCopying(true)
+    setError('')
+    setInfo('')
+    try {
+      const text = formatPriceCatalogText(items)
+      await copyText(text)
+      setInfo('Copiado para a área de transferência')
+    } catch (err) {
+      setError(err.message || 'Falha ao copiar tabela de valores')
+    } finally {
+      setCopying(false)
+    }
+  }
+
   async function handleExportPdf() {
     setExporting(true)
     setError('')
@@ -118,6 +152,12 @@ export default function ServicesPage() {
       setExporting(false)
     }
   }
+
+  useEffect(() => {
+    if (!info) return undefined
+    const timer = window.setTimeout(() => setInfo(''), 3500)
+    return () => window.clearTimeout(timer)
+  }, [info])
 
   return (
     <div className="animate-fade">
@@ -137,11 +177,18 @@ export default function ServicesPage() {
             </select>
             <Button
               type="button"
+              onClick={handleCopyCatalog}
+              disabled={copying || loading}
+            >
+              {copying ? 'Copiando…' : 'Tabela de valores'}
+            </Button>
+            <Button
+              type="button"
               variant="secondary"
               onClick={handleExportPdf}
               disabled={exporting || loading}
             >
-              {exporting ? 'Gerando…' : 'Tabela de valores'}
+              {exporting ? 'Gerando…' : 'Baixar PDF'}
             </Button>
             <Button type="button" onClick={openCreate}>
               + Novo
@@ -214,6 +261,7 @@ export default function ServicesPage() {
       ) : null}
 
       {loading ? <SkeletonList /> : null}
+      {info ? <Alert tone="ok">{info}</Alert> : null}
       {error ? <Alert tone="error">{error}</Alert> : null}
 
       {!loading && !error && visible.length === 0 ? (

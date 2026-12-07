@@ -103,7 +103,7 @@ export default function ClientsPage() {
   }
 
   return (
-    <div className="animate-fade">
+    <div className="page-stack animate-fade">
       <PageHeader
         title="Clientes"
         subtitle="Cadastro e WhatsApp"
@@ -114,12 +114,13 @@ export default function ClientsPage() {
         }
       />
 
-      <div style={{ marginBottom: 16 }}>
+      <div className="page-toolbar">
         <input
           className="input"
           placeholder="Buscar por nome ou WhatsApp…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          aria-label="Buscar clientes"
         />
       </div>
 
@@ -129,7 +130,7 @@ export default function ClientsPage() {
             {editingId ? 'Editar cliente' : 'Novo cliente'}
           </h2>
           <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 16 }}>
-            <div className="grid-form">
+            <div className="grid-form cols-3">
               <Field label="Nome">
                 <input
                   className="input"
@@ -193,7 +194,7 @@ export default function ClientsPage() {
         <ul className="list-panel">
           {filtered.map((c) => (
             <li key={c.id} className="list-row" style={{ justifyContent: 'space-between' }}>
-              <div>
+              <div style={{ minWidth: 0, flex: 1 }}>
                 <div style={{ fontSize: '1.05rem', fontWeight: 600 }}>{c.name}</div>
                 <div className="muted" style={{ marginTop: 4 }}>
                   {c.phone}

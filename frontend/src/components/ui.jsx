@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 export function PageHeader({ title, subtitle, actions }) {
   return (
     <div className="page-header">
-      <div>
+      <div className="page-header-copy">
         <h1 className="font-display">{title}</h1>
         {subtitle ? <p>{subtitle}</p> : null}
       </div>

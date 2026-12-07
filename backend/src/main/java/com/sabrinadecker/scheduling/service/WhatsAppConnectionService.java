@@ -33,7 +33,16 @@ public class WhatsAppConnectionService {
 
     public WhatsAppQrResponse pairingCode(String phone) {
         try {
-            return toQr(whatsAppClient.fetchPairingCode(phone));
+            WhatsAppQrResponse response = toQr(whatsAppClient.fetchPairingCode(phone));
+            if (!response.connected()
+                    && (response.pairingCode() == null || response.pairingCode().isBlank())) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_GATEWAY,
+                        response.detail() != null
+                                ? response.detail()
+                                : "Código de pareamento não disponível. Tente Gerar código de novo.");
+            }
+            return response;
         } catch (IllegalArgumentException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
         } catch (EvolutionClientException ex) {

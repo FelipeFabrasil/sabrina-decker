@@ -114,9 +114,15 @@ export default function WhatsAppConnectPage() {
           await loadQr()
         } else if (phoneRef.current) {
           // Refresh pairing code while waiting; Evolution rotates codes.
-          const payload = await api.whatsappPairingCode(phoneRef.current)
-          setPairing(payload)
-          applyConnectedPayload(payload)
+          try {
+            const payload = await api.whatsappPairingCode(phoneRef.current)
+            if (payload?.pairingCode) {
+              setPairing(payload)
+            }
+            applyConnectedPayload(payload)
+          } catch {
+            // Keep the last good code on screen if a poll fails.
+          }
         }
       } catch {
         // Keep polling; transient Evolution hiccups are common during pairing.
@@ -140,10 +146,18 @@ export default function WhatsAppConnectPage() {
     setError('')
     setInfo('')
     try {
-      await requestPairingCode(phone)
+      const payload = await requestPairingCode(phone)
       setMode('phone')
-      setInfo('Código gerado. Digite-o no WhatsApp do celular.')
+      if (payload?.pairingCode) {
+        setInfo('Código gerado. Digite-o no WhatsApp do celular.')
+      } else {
+        setError(
+          payload?.detail ||
+            'Código ainda não disponível. Toque em Gerar código de novo em instantes.',
+        )
+      }
     } catch (err) {
+      setInfo('')
       setError(err.message || 'Falha ao gerar o código')
     } finally {
       setBusy(false)

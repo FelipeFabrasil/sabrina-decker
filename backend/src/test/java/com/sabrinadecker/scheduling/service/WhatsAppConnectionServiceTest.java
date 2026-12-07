@@ -66,4 +66,22 @@ class WhatsAppConnectionServiceTest {
         assertThat(response.connected()).isFalse();
         verify(whatsAppClient).fetchPairingCode("11987654321");
     }
+
+    @Test
+    void pairingCodeRejectsEmptyCodePayload() {
+        when(whatsAppClient.fetchPairingCode("11987654321"))
+                .thenReturn(
+                        new QrSnapshot(
+                                true,
+                                "connecting",
+                                "sabrina-decker",
+                                null,
+                                null,
+                                "Código ainda não disponível"));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> service.pairingCode("11987654321"))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                .hasMessageContaining("Código");
+    }
 }

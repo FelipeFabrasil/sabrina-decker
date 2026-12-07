@@ -874,6 +874,38 @@ textarea.input {
 
 .agenda-nav {
   grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: stretch;
+}
+
+.agenda-nav-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  text-align: center;
+}
+
+.agenda-month-label {
+  margin: 0;
+  max-width: 100%;
+  font-family: 'Source Sans 3', 'Segoe UI', sans-serif;
+  font-size: clamp(0.95rem, 3.6vw, 1.15rem);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agenda-nav.is-month .agenda-nav-center .btn {
+  width: auto;
+  min-width: 4.5rem;
+  padding: 6px 14px;
+  font-size: 0.8125rem;
 }
 
 .agenda-vista {
@@ -923,6 +955,14 @@ textarea.input {
   .agenda-nav {
     width: auto;
     grid-template-columns: auto auto auto;
+  }
+
+  .agenda-nav.is-month {
+    min-width: 16rem;
+  }
+
+  .agenda-nav-center {
+    min-width: 9.5rem;
   }
 
   .agenda-vista {

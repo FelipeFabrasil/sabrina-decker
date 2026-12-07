@@ -20,6 +20,30 @@ const TIME_OPTIONS = Array.from({ length: 28 }, (_, i) => {
   return `${String(hour).padStart(2, '0')}:${min}`
 })
 
+let slotKeySeq = 1
+function newSlot(preset = {}) {
+  return {
+    key: `slot-${slotKeySeq++}`,
+    serviceId: preset.serviceId || '',
+    date: preset.date || toInputDate(new Date()),
+    time: preset.time || '09:00',
+    conflictWarn: '',
+    previewEnd: '',
+  }
+}
+
+function slotStartsAt(slot) {
+  return `${slot.date}T${slot.time}:00`
+}
+
+function slotsOverlapLocal(a, b, durationA, durationB) {
+  const startA = parseLocal(slotStartsAt(a)).getTime()
+  const endA = startA + durationA * 60000
+  const startB = parseLocal(slotStartsAt(b)).getTime()
+  const endB = startB + durationB * 60000
+  return startA < endB && endA > startB
+}
+
 export default function AppointmentFormPage() {
   const navigate = useNavigate()
   const { id } = useParams()
@@ -34,6 +58,8 @@ export default function AppointmentFormPage() {
   const [date, setDate] = useState(presetDate)
   const [time, setTime] = useState('09:00')
   const [notes, setNotes] = useState('')
+  const [slots, setSlots] = useState(() => [newSlot({ date: presetDate, time: '15:00' })])
+  const [activeSlotKey, setActiveSlotKey] = useState(null)
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
   const [conflictWarn, setConflictWarn] = useState('')
@@ -78,7 +104,16 @@ export default function AppointmentFormPage() {
           }
         } else {
           if (clientList[0]) setClientId(String(clientList[0].id))
-          if (active[0]) setServiceId(String(active[0].id))
+          const defaultServiceId = active[0] ? String(active[0].id) : ''
+          if (active[0]) setServiceId(defaultServiceId)
+          setSlots((prev) => {
+            const next = prev.map((s) => ({
+              ...s,
+              serviceId: s.serviceId || defaultServiceId,
+            }))
+            setActiveSlotKey(next[0]?.key || null)
+            return next
+          })
         }
       } catch (err) {
         if (!cancelled) setError(err.message || 'Falha ao carregar')
@@ -91,37 +126,140 @@ export default function AppointmentFormPage() {
     }
   }, [id, isEdit])
 
-  const selectedDate = useMemo(() => parseLocal(`${date}T12:00:00`), [date])
+  const activeSlot = useMemo(() => {
+    if (isEdit) return null
+    return slots.find((s) => s.key === activeSlotKey) || slots[0] || null
+  }, [isEdit, slots, activeSlotKey])
+
+  const editorDate = isEdit ? date : activeSlot?.date || date
+  const editorTime = isEdit ? time : activeSlot?.time || time
+  const editorServiceId = isEdit ? serviceId : activeSlot?.serviceId || serviceId
+
+  const selectedDate = useMemo(() => parseLocal(`${editorDate}T12:00:00`), [editorDate])
   const calendarCells = useMemo(() => buildMonthCells(calMonth), [calMonth])
   const weekdayLabel = weekdayShort(selectedDate)
   const dayNum = selectedDate.getDate()
   const monthShort = formatMonthYearUpper(selectedDate).split(' ')[0].slice(0, 3)
-  const selectedService = services.find((s) => String(s.id) === String(serviceId))
+  const selectedService = services.find((s) => String(s.id) === String(editorServiceId))
+
+  function updateActiveSlot(patch) {
+    if (!activeSlot) return
+    setSlots((prev) =>
+      prev.map((s) => (s.key === activeSlot.key ? { ...s, ...patch } : s)),
+    )
+  }
+
+  function setEditorDate(next) {
+    if (isEdit) {
+      setDate(next)
+    } else {
+      updateActiveSlot({ date: next })
+    }
+  }
+
+  function setEditorTime(next) {
+    if (isEdit) {
+      setTime(next)
+    } else {
+      updateActiveSlot({ time: next })
+    }
+  }
+
+  function setEditorServiceId(next) {
+    if (isEdit) {
+      setServiceId(next)
+    } else {
+      updateActiveSlot({ serviceId: next })
+    }
+  }
+
+  // Snapshot of sibling slots for intra-batch conflict (avoids effect ↔ setSlots loop).
+  const siblingSlotsKey = useMemo(
+    () =>
+      slots
+        .filter((s) => s.key !== activeSlot?.key)
+        .map((s) => `${s.key}:${s.serviceId}:${s.date}:${s.time}`)
+        .join('|'),
+    [slots, activeSlot?.key],
+  )
 
   useEffect(() => {
-    if (!serviceId || !date || !time) {
-      setConflictWarn('')
-      setPreviewEnd('')
+    if (!editorServiceId || !editorDate || !editorTime) {
+      if (isEdit) {
+        setConflictWarn('')
+        setPreviewEnd('')
+      }
       return
     }
     let cancelled = false
     const handle = setTimeout(async () => {
       try {
         const result = await api.checkConflict({
-          serviceId: Number(serviceId),
-          startsAt: `${date}T${time}:00`,
+          serviceId: Number(editorServiceId),
+          startsAt: `${editorDate}T${editorTime}:00`,
           excludeId: isEdit ? Number(id) : null,
         })
         if (cancelled) return
-        setPreviewEnd(formatTime(parseLocal(result.endsAt)))
-        setConflictWarn(result.conflict ? result.message : '')
+
+        let warn = result.conflict ? result.message : ''
+        const endLabel = formatTime(parseLocal(result.endsAt))
+
+        if (!isEdit && activeSlot) {
+          const duration =
+            services.find((s) => String(s.id) === String(editorServiceId))?.durationMinutes ||
+            result.durationMinutes ||
+            60
+          for (const other of slots) {
+            if (other.key === activeSlot.key) continue
+            if (!other.serviceId || !other.date || !other.time) continue
+            const otherDuration =
+              services.find((s) => String(s.id) === String(other.serviceId))?.durationMinutes ||
+              duration
+            if (
+              slotsOverlapLocal(
+                { date: editorDate, time: editorTime },
+                other,
+                duration,
+                otherDuration,
+              )
+            ) {
+              warn = `Conflito com outro horário deste lote (${other.date} ${other.time}).`
+              break
+            }
+          }
+          setSlots((prev) =>
+            prev.map((s) =>
+              s.key === activeSlot.key
+                ? s.conflictWarn === warn && s.previewEnd === endLabel
+                  ? s
+                  : { ...s, conflictWarn: warn, previewEnd: endLabel }
+                : s,
+            ),
+          )
+        } else {
+          setPreviewEnd(endLabel)
+          setConflictWarn(warn)
+        }
       } catch {
         if (!cancelled) {
-          setConflictWarn('')
           if (selectedService) {
-            const start = parseLocal(`${date}T${time}:00`)
+            const start = parseLocal(`${editorDate}T${editorTime}:00`)
             const end = new Date(start.getTime() + selectedService.durationMinutes * 60000)
-            setPreviewEnd(formatTime(end))
+            const endLabel = formatTime(end)
+            if (isEdit) {
+              setConflictWarn('')
+              setPreviewEnd(endLabel)
+            } else if (activeSlot) {
+              setSlots((prev) =>
+                prev.map((s) =>
+                  s.key === activeSlot.key
+                    ? s.conflictWarn === '' && s.previewEnd === endLabel
+                      ? s
+                      : { ...s, conflictWarn: '', previewEnd: endLabel }
+                    : s,
+                ),
+              )
+            }
           }
         }
       }
@@ -130,7 +268,26 @@ export default function AppointmentFormPage() {
       cancelled = true
       clearTimeout(handle)
     }
-  }, [serviceId, date, time, id, isEdit, selectedService])
+    // siblingSlotsKey stands in for other slots' date/time/service
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    editorServiceId,
+    editorDate,
+    editorTime,
+    id,
+    isEdit,
+    selectedService,
+    activeSlot?.key,
+    siblingSlotsKey,
+    services,
+  ])
+
+  const anySlotConflict = !isEdit && slots.some((s) => Boolean(s.conflictWarn))
+  const createDisabled =
+    saving ||
+    !clients.length ||
+    anySlotConflict ||
+    slots.some((s) => !s.serviceId || !s.date || !s.time)
 
   async function onSubmit(event) {
     event.preventDefault()
@@ -138,22 +295,56 @@ export default function AppointmentFormPage() {
     setError('')
     setInfo('')
     try {
+      if (isEdit) {
+        const body = {
+          clientId: Number(clientId),
+          serviceId: Number(serviceId),
+          startsAt: `${date}T${time}:00`,
+          notes: notes || null,
+        }
+        await api.updateAppointment(id, body)
+        navigate(`/agenda?data=${date}`)
+        return
+      }
+
       const body = {
         clientId: Number(clientId),
-        serviceId: Number(serviceId),
-        startsAt: `${date}T${time}:00`,
         notes: notes || null,
+        sendConfirmation: true,
+        slots: slots.map((s) => ({
+          serviceId: Number(s.serviceId),
+          startsAt: slotStartsAt(s),
+          notes: null,
+        })),
       }
-      if (isEdit) {
-        await api.updateAppointment(id, body)
-      } else {
-        await api.createAppointment(body)
+      const result = await api.createAppointmentsBatch(body)
+      const firstDate = slots[0]?.date || presetDate
+      const confirmation = result.confirmation
+      if (confirmation?.mode === 'stub') {
+        // Brief feedback before redirect is skipped — navigate with state via query is noisy.
+        // Keep flow simple: go to agenda; confirmation already stubbed server-side.
       }
-      navigate(`/agenda?data=${date}`)
+      navigate(`/agenda?data=${firstDate}`, {
+        state: {
+          batchInfo:
+            confirmation?.mode === 'stub'
+              ? `Lote criado (${result.appointments?.length || slots.length}). WhatsApp em stub.`
+              : confirmation?.sent
+                ? `Lote criado e confirmação WhatsApp enviada (${result.appointments?.length || slots.length} horários).`
+                : `Lote criado (${result.appointments?.length || slots.length}). Confirmação WhatsApp: ${confirmation?.detail || 'não enviada'}.`,
+        },
+      })
     } catch (err) {
       setError(err.message || 'Falha ao salvar')
       if (err.status === 409) {
-        setConflictWarn(err.message)
+        if (isEdit) setConflictWarn(err.message)
+        else if (activeSlot) {
+          setSlots((prev) =>
+            prev.map((s) =>
+              s.key === activeSlot.key ? { ...s, conflictWarn: err.message } : s,
+            ),
+          )
+        }
       }
     } finally {
       setSaving(false)
@@ -184,6 +375,40 @@ export default function AppointmentFormPage() {
     }
   }
 
+  function addSlot() {
+    const baseService =
+      activeSlot?.serviceId || slots[0]?.serviceId || (services[0] ? String(services[0].id) : '')
+    const next = newSlot({
+      serviceId: baseService,
+      date: activeSlot?.date || presetDate,
+      time: '10:00',
+    })
+    setSlots((prev) => [...prev, next])
+    setActiveSlotKey(next.key)
+    const d = parseLocal(`${next.date}T12:00:00`)
+    setCalMonth(new Date(d.getFullYear(), d.getMonth(), 1))
+  }
+
+  function removeSlot(key) {
+    setSlots((prev) => {
+      if (prev.length <= 1) return prev
+      const next = prev.filter((s) => s.key !== key)
+      if (activeSlotKey === key) {
+        setActiveSlotKey(next[0]?.key || null)
+      }
+      return next
+    })
+  }
+
+  function selectSlot(slot) {
+    setActiveSlotKey(slot.key)
+    const d = parseLocal(`${slot.date}T12:00:00`)
+    setCalMonth(new Date(d.getFullYear(), d.getMonth(), 1))
+  }
+
+  const editorConflict = isEdit ? conflictWarn : activeSlot?.conflictWarn || ''
+  const editorPreviewEnd = isEdit ? previewEnd : activeSlot?.previewEnd || ''
+
   if (loadingEdit) {
     return (
       <div className="form-shell agenda-surface animate-fade">
@@ -195,7 +420,7 @@ export default function AppointmentFormPage() {
   return (
     <div className="form-shell agenda-surface animate-rise">
       <div className="form-shell-top">
-        <Link to={`/agenda?data=${date}`} className="close-btn" aria-label="Fechar">
+        <Link to={`/agenda?data=${editorDate}`} className="close-btn" aria-label="Fechar">
           ×
         </Link>
         <h1>{isEdit ? 'EDITAR AGENDAMENTO' : 'NOVO AGENDAMENTO'}</h1>
@@ -224,18 +449,70 @@ export default function AppointmentFormPage() {
           </div>
         </Field>
 
+        {!isEdit ? (
+          <div className="slot-list" aria-label="Horários do lote">
+            <div className="slot-list-head">
+              <p className="slot-list-title">Horários</p>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={addSlot}>
+                + Adicionar horário
+              </button>
+            </div>
+            <ul className="slot-rows">
+              {slots.map((slot, index) => {
+                const svc = services.find((s) => String(s.id) === String(slot.serviceId))
+                const selected = slot.key === activeSlot?.key
+                return (
+                  <li key={slot.key}>
+                    <button
+                      type="button"
+                      className={`slot-row${selected ? ' selected' : ''}${slot.conflictWarn ? ' conflict' : ''}`}
+                      onClick={() => selectSlot(slot)}
+                    >
+                      <span className="slot-row-index">{index + 1}</span>
+                      <span className="slot-row-body">
+                        <strong>
+                          {slot.date} · {slot.time}
+                          {slot.previewEnd ? ` → ${slot.previewEnd}` : ''}
+                        </strong>
+                        <span className="muted">
+                          {svc ? svc.name : 'Escolha o serviço'}
+                          {slot.conflictWarn ? ' · conflito' : ''}
+                        </span>
+                      </span>
+                    </button>
+                    {slots.length > 1 ? (
+                      <button
+                        type="button"
+                        className="slot-remove"
+                        aria-label={`Remover horário ${index + 1}`}
+                        onClick={() => removeSlot(slot.key)}
+                      >
+                        ×
+                      </button>
+                    ) : null}
+                  </li>
+                )
+              })}
+            </ul>
+            <p className="muted" style={{ margin: '8px 0 0', fontSize: '0.8rem' }}>
+              Ao salvar, enviamos um WhatsApp com todos os horários (stub se Evolution estiver
+              desligada). Lembretes 24h antes continuam automáticos.
+            </p>
+          </div>
+        ) : null}
+
         <Field
-          label="Serviço"
+          label={isEdit ? 'Serviço' : `Serviço · horário ${slots.findIndex((s) => s.key === activeSlot?.key) + 1 || 1}`}
           hint={
             selectedService
-              ? `Duração: ${selectedService.durationMinutes} min${previewEnd ? ` · termina às ${previewEnd}` : ''}`
+              ? `Duração: ${selectedService.durationMinutes} min${editorPreviewEnd ? ` · termina às ${editorPreviewEnd}` : ''}`
               : undefined
           }
         >
           <select
             className="input"
-            value={serviceId}
-            onChange={(e) => setServiceId(e.target.value)}
+            value={editorServiceId}
+            onChange={(e) => setEditorServiceId(e.target.value)}
             required
           >
             <option value="">Selecione…</option>
@@ -297,7 +574,7 @@ export default function AppointmentFormPage() {
                       aria-label={formatDateLong(cell)}
                       aria-pressed={selected}
                       className={`cal-day${selected ? ' selected' : ''}${inMonth ? '' : ' muted'}`}
-                      onClick={() => setDate(toInputDate(cell))}
+                      onClick={() => setEditorDate(toInputDate(cell))}
                     >
                       {cell.getDate()}
                     </button>
@@ -309,10 +586,10 @@ export default function AppointmentFormPage() {
 
           <div>
             <p className="muted" style={{ margin: '0 0 8px', fontSize: '0.875rem' }}>
-              Horário · <span style={{ fontWeight: 500, color: 'var(--ink)' }}>{time}</span>
-              {previewEnd ? (
+              Horário · <span style={{ fontWeight: 500, color: 'var(--ink)' }}>{editorTime}</span>
+              {editorPreviewEnd ? (
                 <span style={{ marginLeft: 6 }}>
-                  → <span style={{ fontWeight: 500, color: 'var(--ink)' }}>{previewEnd}</span>
+                  → <span style={{ fontWeight: 500, color: 'var(--ink)' }}>{editorPreviewEnd}</span>
                 </span>
               ) : null}
             </p>
@@ -321,8 +598,8 @@ export default function AppointmentFormPage() {
               <input
                 className="input"
                 type="time"
-                value={time}
-                onChange={(e) => setTime(e.target.value)}
+                value={editorTime}
+                onChange={(e) => setEditorTime(e.target.value)}
                 required
               />
             </label>
@@ -332,10 +609,10 @@ export default function AppointmentFormPage() {
                   key={t}
                   type="button"
                   role="option"
-                  aria-selected={t === time}
-                  className={`time-option${t === time ? ' selected' : ''}`}
+                  aria-selected={t === editorTime}
+                  className={`time-option${t === editorTime ? ' selected' : ''}`}
                   onClick={(e) => {
-                    setTime(t)
+                    setEditorTime(t)
                     e.currentTarget.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
                   }}
                 >
@@ -346,9 +623,9 @@ export default function AppointmentFormPage() {
           </div>
         </div>
 
-        {conflictWarn ? (
+        {editorConflict ? (
           <Alert tone="error">
-            {conflictWarn}
+            {editorConflict}
             <div style={{ marginTop: 6, fontSize: '0.85rem' }}>
               Escolha outro horário. O servidor também bloqueia conflitos.
             </div>
@@ -369,7 +646,7 @@ export default function AppointmentFormPage() {
           <Alert tone="warn">Cadastre um cliente antes de agendar.</Alert>
         ) : null}
         {info ? <Alert tone="ok">{info}</Alert> : null}
-        {error && error !== conflictWarn ? <Alert tone="error">{error}</Alert> : null}
+        {error && error !== editorConflict ? <Alert tone="error">{error}</Alert> : null}
 
         {isEdit && status === 'SCHEDULED' ? (
           <div className="page-actions" style={{ justifyContent: 'flex-start' }}>
@@ -390,9 +667,19 @@ export default function AppointmentFormPage() {
         <button
           type="submit"
           className="btn btn-primary btn-pill"
-          disabled={saving || !clients.length || Boolean(conflictWarn) || status === 'CANCELLED'}
+          disabled={
+            isEdit
+              ? saving || !clients.length || Boolean(conflictWarn) || status === 'CANCELLED'
+              : createDisabled
+          }
         >
-          {saving ? 'SALVANDO…' : isEdit ? 'SALVAR ALTERAÇÕES' : 'CRIAR AGENDAMENTO'}
+          {saving
+            ? 'SALVANDO…'
+            : isEdit
+              ? 'SALVAR ALTERAÇÕES'
+              : slots.length > 1
+                ? `CRIAR ${slots.length} HORÁRIOS + WHATSAPP`
+                : 'CRIAR AGENDAMENTO + WHATSAPP'}
         </button>
       </form>
     </div>

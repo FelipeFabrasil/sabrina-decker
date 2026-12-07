@@ -93,6 +93,8 @@ export const api = {
   getAppointment: (id) => request(`/api/appointments/${id}`),
   createAppointment: (body) =>
     request('/api/appointments', { method: 'POST', body: JSON.stringify(body) }),
+  createAppointmentsBatch: (body) =>
+    request('/api/appointments/batch', { method: 'POST', body: JSON.stringify(body) }),
   updateAppointment: (id, body) =>
     request(`/api/appointments/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   checkConflict: (body) =>

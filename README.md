@@ -106,13 +106,14 @@ Painel em `http://localhost:5173` (proxy `/api` → `:8080` no Vite).
 | GET | `/api/services/price-catalog.pdf` | JWT | PDF A4 “Tabela de valores” (serviços ativos) |
 | CRUD | `/api/clients` | JWT | Clientes |
 | GET/POST/PUT | `/api/appointments` | JWT | Agendamentos (criação/edição calcula `endsAt` pela duração do serviço e **bloqueia conflitos** com HTTP 409) |
+| POST | `/api/appointments/batch` | JWT | Cria vários horários para o mesmo cliente (conflito por slot + entre slots do lote) e envia **uma** confirmação WhatsApp com a lista |
 | POST | `/api/appointments/check-conflict` | JWT | Pré-checagem de conflito (duração do serviço → intervalo) |
 | POST | `/api/appointments/{id}/cancel` | JWT | Cancelar |
-| POST | `/api/appointments/{id}/send-reminder` | JWT | Lembrete WhatsApp |
+| POST | `/api/appointments/{id}/send-reminder` | JWT | Lembrete WhatsApp (manual; automático 24h antes via scheduler) |
 
-Agenda admin: vistas **dia / semana / mês**, criar e editar/mover pelo calendário. Conflitos de horário sobrepostos (mesmo slot, duração do serviço) são bloqueados no backend e avisados no formulário.
+Agenda admin: vistas **dia / semana / mês**, criar e editar/mover pelo calendário. No formulário de novo agendamento dá para **adicionar vários horários** (mesmo cliente, serviço por linha) e, ao salvar, o backend envia uma confirmação WhatsApp listando datas/horários. Conflitos de horário sobrepostos são bloqueados no backend e avisados no formulário.
 
-Com `EVOLUTION_ENABLED=false` (padrão), o send-reminder **registra stub no log** e marca `reminderSentAt` — útil para testar o fluxo sem Evolution. O job automático usa a mesma regra: varre agendamentos `SCHEDULED` com `reminderSentAt` nulo cujo início está dentro de `REMINDER_HOURS_BEFORE`, envia (ou stub) e grava `reminderSentAt` para não duplicar. Reagendar limpa `reminderSentAt` para permitir novo lembrete.
+Com `EVOLUTION_ENABLED=false` (padrão), confirmação de lote e send-reminder **registram stub no log** — útil para testar o fluxo sem Evolution. Lembretes automáticos (~24h antes) continuam ativos em paralelo. O job automático usa a mesma regra: varre agendamentos `SCHEDULED` com `reminderSentAt` nulo cujo início está dentro de `REMINDER_HOURS_BEFORE`, envia (ou stub) e grava `reminderSentAt` para não duplicar. Reagendar limpa `reminderSentAt` para permitir novo lembrete.
 
 ## Postgres
 
@@ -127,7 +128,7 @@ cd backend && mvn spring-boot:run
 ## O que ainda falta (produto completo)
 
 - Agendamento online pelo cliente (sem login)
-- Confirmação / reagendamento via WhatsApp
+- Reagendamento via WhatsApp pelo cliente
 - Upload de fotos / fichas de unha
 - Controle financeiro e pacotes
 - Deploy (Docker Compose, HTTPS, secrets reais)

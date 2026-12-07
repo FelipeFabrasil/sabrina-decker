@@ -8,6 +8,10 @@ import com.sabrinadecker.scheduling.repository.AppointmentRepository;
 import com.sabrinadecker.scheduling.repository.ServiceOfferingRepository;
 import com.sabrinadecker.scheduling.web.dto.AppointmentRequest;
 import com.sabrinadecker.scheduling.web.dto.AppointmentResponse;
+import com.sabrinadecker.scheduling.web.dto.BatchAppointmentRequest;
+import com.sabrinadecker.scheduling.web.dto.BatchAppointmentResponse;
+import com.sabrinadecker.scheduling.web.dto.BatchAppointmentSlotRequest;
+import com.sabrinadecker.scheduling.web.dto.BatchConfirmationResponse;
 import com.sabrinadecker.scheduling.web.dto.ConflictCheckRequest;
 import com.sabrinadecker.scheduling.web.dto.ConflictCheckResponse;
 import com.sabrinadecker.scheduling.web.dto.ReminderResponse;
@@ -17,6 +21,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -104,6 +109,49 @@ public class AppointmentService {
         return AppointmentResponse.from(appointmentRepository.save(appointment));
     }
 
+    /**
+     * Creates several appointments for one client in a single transaction, checking conflicts
+     * against the agenda and among the batch slots themselves. Optionally sends one WhatsApp
+     * confirmation summarizing every booked slot (stub when Evolution is disabled).
+     */
+    @Transactional
+    public BatchAppointmentResponse createBatch(BatchAppointmentRequest request) {
+        if (request.slots() == null || request.slots().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe ao menos um horário");
+        }
+
+        Client client = clientService.findEntity(request.clientId());
+        List<PreparedSlot> prepared = prepareBatchSlots(request.slots());
+
+        // Validate the whole lote before writing anything (DB + intra-batch overlaps).
+        List<Interval> accepted = new ArrayList<>(prepared.size());
+        for (PreparedSlot slot : prepared) {
+            assertNoConflict(slot.startsAt(), slot.endsAt(), null);
+            assertNoOverlapWithAccepted(slot, accepted);
+            accepted.add(new Interval(slot.startsAt(), slot.endsAt()));
+        }
+
+        List<AppointmentResponse> created = new ArrayList<>(prepared.size());
+        for (PreparedSlot slot : prepared) {
+            Appointment appointment = new Appointment();
+            appointment.setClient(client);
+            appointment.setService(slot.service());
+            appointment.setStartsAt(slot.startsAt());
+            appointment.setEndsAt(slot.endsAt());
+            appointment.setStatus(AppointmentStatus.SCHEDULED);
+            String notes = slot.notes() != null ? slot.notes() : request.notes();
+            appointment.setNotes(notes);
+            created.add(AppointmentResponse.from(appointmentRepository.save(appointment)));
+        }
+
+        BatchConfirmationResponse confirmation = null;
+        if (request.shouldSendConfirmation()) {
+            confirmation = sendBatchConfirmation(client, created);
+        }
+
+        return new BatchAppointmentResponse(created, confirmation);
+    }
+
     @Transactional
     public AppointmentResponse update(Long id, AppointmentRequest request) {
         Appointment appointment = findOrThrow(id);
@@ -187,6 +235,54 @@ public class AppointmentService {
                 appointment.getId(), accepted, result.mode(), message, result.detail());
     }
 
+    private BatchConfirmationResponse sendBatchConfirmation(
+            Client client, List<AppointmentResponse> appointments) {
+        String message = buildBatchConfirmationMessage(client.getName(), appointments);
+        EvolutionWhatsAppClient.SendResult result = whatsAppClient.sendText(client.getPhone(), message);
+        boolean accepted = result.sent() || "stub".equals(result.mode());
+        List<Long> ids = appointments.stream().map(AppointmentResponse::id).toList();
+        return new BatchConfirmationResponse(
+                accepted, result.mode(), message, result.detail(), ids);
+    }
+
+    private List<PreparedSlot> prepareBatchSlots(List<BatchAppointmentSlotRequest> slots) {
+        List<PreparedSlot> prepared = new ArrayList<>(slots.size());
+        for (int i = 0; i < slots.size(); i++) {
+            BatchAppointmentSlotRequest slot = slots.get(i);
+            ServiceOffering service = findService(slot.serviceId());
+            if (!service.isActive()) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Serviço inativo no horário #" + (i + 1));
+            }
+            LocalDateTime startsAt = slot.startsAt();
+            LocalDateTime endsAt = startsAt.plusMinutes(service.getDurationMinutes());
+            if (!endsAt.isAfter(startsAt)) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Horário de término inválido no horário #" + (i + 1));
+            }
+            prepared.add(new PreparedSlot(service, startsAt, endsAt, slot.notes()));
+        }
+        prepared.sort(Comparator.comparing(PreparedSlot::startsAt));
+        return prepared;
+    }
+
+    private void assertNoOverlapWithAccepted(PreparedSlot slot, List<Interval> accepted) {
+        for (Interval other : accepted) {
+            if (slot.startsAt().isBefore(other.endsAt()) && slot.endsAt().isAfter(other.startsAt())) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Conflito entre horários do lote: "
+                                + slot.startsAt().format(TIME_FMT)
+                                + "–"
+                                + slot.endsAt().format(TIME_FMT)
+                                + " sobrepõe "
+                                + other.startsAt().format(TIME_FMT)
+                                + "–"
+                                + other.endsAt().format(TIME_FMT));
+            }
+        }
+    }
+
     private void assertNoConflict(LocalDateTime startsAt, LocalDateTime endsAt, Long excludeId) {
         if (!endsAt.isAfter(startsAt)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Horário de término inválido");
@@ -227,6 +323,23 @@ public class AppointmentService {
                 + ". Qualquer imprevisto, avise com antecedência. Até breve!";
     }
 
+    private String buildBatchConfirmationMessage(
+            String clientName, List<AppointmentResponse> appointments) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Olá ")
+                .append(clientName)
+                .append("! Seus horários com Sabrina Decker foram confirmados:\n\n");
+        for (AppointmentResponse appointment : appointments) {
+            sb.append("• ")
+                    .append(appointment.startsAt().format(DISPLAY))
+                    .append(" — ")
+                    .append(appointment.serviceName())
+                    .append('\n');
+        }
+        sb.append("\nQualquer imprevisto, avise com antecedência. Até breve!");
+        return sb.toString();
+    }
+
     private Appointment findOrThrow(Long id) {
         return appointmentRepository
                 .findDetailedById(id)
@@ -239,4 +352,9 @@ public class AppointmentService {
                 .findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Serviço não encontrado"));
     }
+
+    private record PreparedSlot(
+            ServiceOffering service, LocalDateTime startsAt, LocalDateTime endsAt, String notes) {}
+
+    private record Interval(LocalDateTime startsAt, LocalDateTime endsAt) {}
 }

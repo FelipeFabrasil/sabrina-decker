@@ -101,6 +101,7 @@ Painel em `http://localhost:5173` (proxy `/api` → `:8080` no Vite).
 | POST | `/api/auth/login` | não | Login da dona → JWT |
 | GET | `/api/health` | não | Health check |
 | CRUD | `/api/services` | JWT | Serviços |
+| GET | `/api/services/price-catalog.pdf` | JWT | PDF A4 “Tabela de valores” (serviços ativos) |
 | CRUD | `/api/clients` | JWT | Clientes |
 | GET/POST/PUT | `/api/appointments` | JWT | Agendamentos (criação/edição calcula `endsAt` pela duração do serviço e **bloqueia conflitos** com HTTP 409) |
 | POST | `/api/appointments/check-conflict` | JWT | Pré-checagem de conflito (duração do serviço → intervalo) |

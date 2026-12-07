@@ -33,6 +33,41 @@ async function request(path, options = {}) {
   return data
 }
 
+async function downloadBlob(path, fallbackFilename) {
+  const response = await fetch(`${API_BASE}${path}`, {
+    headers: {
+      ...authHeaders(),
+    },
+  })
+
+  if (!response.ok) {
+    let message = `Erro ${response.status}`
+    try {
+      const data = await response.json()
+      message = data?.error || data?.message || message
+    } catch {
+      // non-JSON error body
+    }
+    const error = new Error(message)
+    error.status = response.status
+    throw error
+  }
+
+  const blob = await response.blob()
+  const disposition = response.headers.get('Content-Disposition') || ''
+  const match = disposition.match(/filename="?([^"]+)"?/i)
+  const filename = match?.[1] || fallbackFilename
+
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  URL.revokeObjectURL(url)
+}
+
 export const api = {
   login: (email, password) =>
     request('/api/auth/login', {
@@ -41,6 +76,8 @@ export const api = {
     }),
   health: () => request('/api/health'),
   listServices: () => request('/api/services'),
+  downloadPriceCatalog: () =>
+    downloadBlob('/api/services/price-catalog.pdf', 'tabela-de-valores.pdf'),
   createService: (body) =>
     request('/api/services', { method: 'POST', body: JSON.stringify(body) }),
   updateService: (id, body) =>

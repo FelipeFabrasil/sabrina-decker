@@ -14,8 +14,12 @@ import com.sabrinadecker.scheduling.web.dto.ReminderResponse;
 import com.sabrinadecker.scheduling.whatsapp.EvolutionWhatsAppClient;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +28,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class AppointmentService {
 
+    private static final Logger log = LoggerFactory.getLogger(AppointmentService.class);
+    private static final ZoneId APP_ZONE = ZoneId.of("America/Sao_Paulo");
     private static final DateTimeFormatter DISPLAY =
             DateTimeFormatter.ofPattern("dd/MM/yyyy 'às' HH:mm");
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
@@ -111,11 +117,16 @@ public class AppointmentService {
         LocalDateTime endsAt = startsAt.plusMinutes(service.getDurationMinutes());
         assertNoConflict(startsAt, endsAt, appointment.getId());
 
+        boolean rescheduled = !startsAt.equals(appointment.getStartsAt());
         appointment.setClient(client);
         appointment.setService(service);
         appointment.setStartsAt(startsAt);
         appointment.setEndsAt(endsAt);
         appointment.setNotes(request.notes());
+        if (rescheduled) {
+            // Allow a fresh automatic/manual reminder for the new slot.
+            appointment.setReminderSentAt(null);
+        }
         return AppointmentResponse.from(appointmentRepository.save(appointment));
     }
 
@@ -133,22 +144,47 @@ public class AppointmentService {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Só é possível lembrar agendamentos ativos");
         }
+        return dispatchReminder(appointment);
+    }
 
+    /**
+     * Sends reminders for scheduled appointments whose start is within the next {@code hoursBefore}
+     * hours and that have not been reminded yet ({@code reminderSentAt} is null).
+     */
+    @Transactional
+    public List<ReminderResponse> sendDueReminders(int hoursBefore) {
+        LocalDateTime now = LocalDateTime.now(APP_ZONE);
+        LocalDateTime windowEnd = now.plusHours(Math.max(1, hoursBefore));
+        List<Appointment> due =
+                appointmentRepository.findDueForReminder(
+                        AppointmentStatus.SCHEDULED, now, windowEnd);
+        List<ReminderResponse> results = new ArrayList<>(due.size());
+        for (Appointment appointment : due) {
+            try {
+                results.add(dispatchReminder(appointment));
+            } catch (Exception ex) {
+                log.error(
+                        "Falha ao enviar lembrete automático do agendamento {}: {}",
+                        appointment.getId(),
+                        ex.getMessage());
+            }
+        }
+        return results;
+    }
+
+    private ReminderResponse dispatchReminder(Appointment appointment) {
         String message = buildReminderMessage(appointment);
         EvolutionWhatsAppClient.SendResult result =
                 whatsAppClient.sendText(appointment.getClient().getPhone(), message);
 
-        if (result.sent() || "stub".equals(result.mode())) {
+        boolean accepted = result.sent() || "stub".equals(result.mode());
+        if (accepted) {
             appointment.setReminderSentAt(Instant.now());
             appointmentRepository.save(appointment);
         }
 
         return new ReminderResponse(
-                appointment.getId(),
-                result.sent() || "stub".equals(result.mode()),
-                result.mode(),
-                message,
-                result.detail());
+                appointment.getId(), accepted, result.mode(), message, result.detail());
     }
 
     private void assertNoConflict(LocalDateTime startsAt, LocalDateTime endsAt, Long excludeId) {

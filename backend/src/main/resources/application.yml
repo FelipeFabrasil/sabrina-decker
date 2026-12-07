@@ -37,6 +37,9 @@ app:
     api-key: ${EVOLUTION_API_KEY:}
     instance: ${EVOLUTION_INSTANCE:}
     enabled: ${EVOLUTION_ENABLED:false}
+  reminders:
+    hours-before: ${REMINDER_HOURS_BEFORE:24}
+    check-interval-ms: ${REMINDER_CHECK_INTERVAL_MS:300000}
 
 ---
 # Profile for Postgres (local/prod). Example:

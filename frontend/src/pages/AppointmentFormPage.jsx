@@ -66,6 +66,7 @@ export default function AppointmentFormPage() {
   const [previewEnd, setPreviewEnd] = useState('')
   const [saving, setSaving] = useState(false)
   const [sendingReminder, setSendingReminder] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
   const [status, setStatus] = useState('SCHEDULED')
   const [reminderSentAt, setReminderSentAt] = useState(null)
   const [loadingEdit, setLoadingEdit] = useState(isEdit)
@@ -375,6 +376,30 @@ export default function AppointmentFormPage() {
     }
   }
 
+  async function handleCancel() {
+    if (!isEdit || status !== 'SCHEDULED') return
+    if (
+      !window.confirm(
+        'Excluir este agendamento? Ele será cancelado e sairá da agenda ativa.',
+      )
+    ) {
+      return
+    }
+    setCancelling(true)
+    setError('')
+    setInfo('')
+    try {
+      await api.cancelAppointment(id)
+      navigate(`/agenda?data=${date}`, {
+        state: { batchInfo: 'Agendamento excluído.' },
+      })
+    } catch (err) {
+      setError(err.message || 'Falha ao excluir agendamento')
+    } finally {
+      setCancelling(false)
+    }
+  }
+
   function addSlot() {
     const baseService =
       activeSlot?.serviceId || slots[0]?.serviceId || (services[0] ? String(services[0].id) : '')
@@ -654,7 +679,7 @@ export default function AppointmentFormPage() {
               type="button"
               variant="secondary"
               onClick={handleReminder}
-              disabled={sendingReminder}
+              disabled={sendingReminder || cancelling}
             >
               {sendingReminder ? 'Enviando…' : 'Enviar lembrete'}
             </Button>
@@ -669,7 +694,11 @@ export default function AppointmentFormPage() {
           className="btn btn-primary btn-pill"
           disabled={
             isEdit
-              ? saving || !clients.length || Boolean(conflictWarn) || status === 'CANCELLED'
+              ? saving ||
+                cancelling ||
+                !clients.length ||
+                Boolean(conflictWarn) ||
+                status === 'CANCELLED'
               : createDisabled
           }
         >
@@ -681,6 +710,17 @@ export default function AppointmentFormPage() {
                 ? `CRIAR ${slots.length} HORÁRIOS + WHATSAPP`
                 : 'CRIAR AGENDAMENTO + WHATSAPP'}
         </button>
+
+        {isEdit && status === 'SCHEDULED' ? (
+          <button
+            type="button"
+            className="btn btn-danger btn-pill"
+            onClick={handleCancel}
+            disabled={saving || cancelling}
+          >
+            {cancelling ? 'EXCLUINDO…' : 'EXCLUIR AGENDAMENTO'}
+          </button>
+        ) : null}
       </form>
     </div>
   )

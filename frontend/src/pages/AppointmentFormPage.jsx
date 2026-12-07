@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
-import { Alert, Field } from '../components/ui'
+import { Alert, Button, Field } from '../components/ui'
 import {
   buildMonthCells,
   formatDateLong,
@@ -35,9 +35,13 @@ export default function AppointmentFormPage() {
   const [time, setTime] = useState('09:00')
   const [notes, setNotes] = useState('')
   const [error, setError] = useState('')
+  const [info, setInfo] = useState('')
   const [conflictWarn, setConflictWarn] = useState('')
   const [previewEnd, setPreviewEnd] = useState('')
   const [saving, setSaving] = useState(false)
+  const [sendingReminder, setSendingReminder] = useState(false)
+  const [status, setStatus] = useState('SCHEDULED')
+  const [reminderSentAt, setReminderSentAt] = useState(null)
   const [loadingEdit, setLoadingEdit] = useState(isEdit)
   const [calMonth, setCalMonth] = useState(() => {
     const d = parseLocal(`${presetDate}T12:00:00`)
@@ -66,6 +70,8 @@ export default function AppointmentFormPage() {
           setDate(toInputDate(start))
           setTime(toInputTime(start))
           setNotes(appt.notes || '')
+          setStatus(appt.status || 'SCHEDULED')
+          setReminderSentAt(appt.reminderSentAt || null)
           setCalMonth(new Date(start.getFullYear(), start.getMonth(), 1))
           if (appt.status === 'CANCELLED') {
             setError('Este agendamento está cancelado e não pode ser editado.')
@@ -130,6 +136,7 @@ export default function AppointmentFormPage() {
     event.preventDefault()
     setSaving(true)
     setError('')
+    setInfo('')
     try {
       const body = {
         clientId: Number(clientId),
@@ -150,6 +157,30 @@ export default function AppointmentFormPage() {
       }
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function handleReminder() {
+    if (!isEdit) return
+    setSendingReminder(true)
+    setError('')
+    setInfo('')
+    try {
+      const result = await api.sendReminder(id)
+      setInfo(
+        result.mode === 'stub'
+          ? `Stub OK: ${result.detail}`
+          : result.sent
+            ? `Lembrete enviado (${result.mode}).`
+            : `Falha no envio: ${result.detail}`,
+      )
+      if (result.sent) {
+        setReminderSentAt(new Date().toISOString())
+      }
+    } catch (err) {
+      setError(err.message || 'Falha ao enviar lembrete')
+    } finally {
+      setSendingReminder(false)
     }
   }
 
@@ -337,12 +368,29 @@ export default function AppointmentFormPage() {
         {clients.length === 0 ? (
           <Alert tone="warn">Cadastre um cliente antes de agendar.</Alert>
         ) : null}
+        {info ? <Alert tone="ok">{info}</Alert> : null}
         {error && error !== conflictWarn ? <Alert tone="error">{error}</Alert> : null}
+
+        {isEdit && status === 'SCHEDULED' ? (
+          <div className="page-actions" style={{ justifyContent: 'flex-start' }}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleReminder}
+              disabled={sendingReminder}
+            >
+              {sendingReminder ? 'Enviando…' : 'Enviar lembrete'}
+            </Button>
+            <span className="muted" style={{ fontSize: '0.85rem', alignSelf: 'center' }}>
+              {reminderSentAt ? 'Lembrete: enviado' : 'Lembrete: —'}
+            </span>
+          </div>
+        ) : null}
 
         <button
           type="submit"
           className="btn btn-primary btn-pill"
-          disabled={saving || !clients.length || Boolean(conflictWarn)}
+          disabled={saving || !clients.length || Boolean(conflictWarn) || status === 'CANCELLED'}
         >
           {saving ? 'SALVANDO…' : isEdit ? 'SALVAR ALTERAÇÕES' : 'CRIAR AGENDAMENTO'}
         </button>

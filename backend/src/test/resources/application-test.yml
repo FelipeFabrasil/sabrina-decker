@@ -27,3 +27,6 @@ app:
     base-url:
     api-key:
     instance:
+  reminders:
+    hours-before: 24
+    check-interval-ms: 3600000

@@ -87,6 +87,8 @@ Painel em `http://localhost:5173` (proxy `/api` → `:8080` no Vite).
 | `EVOLUTION_BASE_URL` | Base URL da Evolution API | vazio |
 | `EVOLUTION_API_KEY` | API key (`apikey` header) | vazio |
 | `EVOLUTION_INSTANCE` | Nome da instância | vazio |
+| `REMINDER_HOURS_BEFORE` | Janela do lembrete automático (horas antes do horário) | `24` |
+| `REMINDER_CHECK_INTERVAL_MS` | Intervalo do job de lembretes (ms) | `300000` (5 min) |
 
 ### Frontend (`frontend/.env.example`)
 
@@ -110,7 +112,7 @@ Painel em `http://localhost:5173` (proxy `/api` → `:8080` no Vite).
 
 Agenda admin: vistas **dia / semana / mês**, criar e editar/mover pelo calendário. Conflitos de horário sobrepostos (mesmo slot, duração do serviço) são bloqueados no backend e avisados no formulário.
 
-Com `EVOLUTION_ENABLED=false` (padrão), o send-reminder **registra stub no log** e marca `reminderSentAt` — útil para testar o fluxo sem Evolution.
+Com `EVOLUTION_ENABLED=false` (padrão), o send-reminder **registra stub no log** e marca `reminderSentAt` — útil para testar o fluxo sem Evolution. O job automático usa a mesma regra: varre agendamentos `SCHEDULED` com `reminderSentAt` nulo cujo início está dentro de `REMINDER_HOURS_BEFORE`, envia (ou stub) e grava `reminderSentAt` para não duplicar. Reagendar limpa `reminderSentAt` para permitir novo lembrete.
 
 ## Postgres
 
@@ -125,7 +127,6 @@ cd backend && mvn spring-boot:run
 ## O que ainda falta (produto completo)
 
 - Agendamento online pelo cliente (sem login)
-- Lembretes automáticos (job/cron) antes do horário
 - Confirmação / reagendamento via WhatsApp
 - Upload de fotos / fichas de unha
 - Controle financeiro e pacotes

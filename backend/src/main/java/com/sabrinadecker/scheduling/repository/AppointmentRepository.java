@@ -65,4 +65,19 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
             @Param("endsAt") LocalDateTime endsAt,
             @Param("excludeId") Long excludeId,
             @Param("excluded") List<AppointmentStatus> excluded);
+
+    @Query("""
+            select a from Appointment a
+            join fetch a.client
+            join fetch a.service
+            where a.status = :status
+              and a.reminderSentAt is null
+              and a.startsAt > :now
+              and a.startsAt <= :windowEnd
+            order by a.startsAt asc
+            """)
+    List<Appointment> findDueForReminder(
+            @Param("status") AppointmentStatus status,
+            @Param("now") LocalDateTime now,
+            @Param("windowEnd") LocalDateTime windowEnd);
 }

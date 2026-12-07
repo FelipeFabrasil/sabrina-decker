@@ -3,6 +3,8 @@ package com.sabrinadecker.scheduling.web;
 import com.sabrinadecker.scheduling.service.AppointmentService;
 import com.sabrinadecker.scheduling.web.dto.AppointmentRequest;
 import com.sabrinadecker.scheduling.web.dto.AppointmentResponse;
+import com.sabrinadecker.scheduling.web.dto.BatchAppointmentRequest;
+import com.sabrinadecker.scheduling.web.dto.BatchAppointmentResponse;
 import com.sabrinadecker.scheduling.web.dto.ConflictCheckRequest;
 import com.sabrinadecker.scheduling.web.dto.ConflictCheckResponse;
 import com.sabrinadecker.scheduling.web.dto.ReminderResponse;
@@ -36,6 +38,12 @@ public class AppointmentController {
     @PostMapping("/check-conflict")
     public ConflictCheckResponse checkConflict(@Valid @RequestBody ConflictCheckRequest request) {
         return appointmentService.checkConflict(request);
+    }
+
+    @PostMapping("/batch")
+    @ResponseStatus(HttpStatus.CREATED)
+    public BatchAppointmentResponse createBatch(@Valid @RequestBody BatchAppointmentRequest request) {
+        return appointmentService.createBatch(request);
     }
 
     @GetMapping("/{id}")

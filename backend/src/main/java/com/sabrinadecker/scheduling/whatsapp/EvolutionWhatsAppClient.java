@@ -25,7 +25,7 @@ public class EvolutionWhatsAppClient {
     public SendResult sendText(String phone, String text) {
         if (!properties.isConfigured()) {
             String stubMessage =
-                    "[STUB] Lembrete WhatsApp não enviado — Evolution API desabilitada ou sem config. "
+                    "[STUB] WhatsApp não enviado — Evolution API desabilitada ou sem config. "
                             + "Destino="
                             + phone
                             + " Texto="

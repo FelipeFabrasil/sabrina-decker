@@ -1363,3 +1363,116 @@ textarea.input {
   gap: 8px;
   margin-left: auto;
 }
+
+.btn-sm {
+  padding: 6px 12px;
+  font-size: 0.8rem;
+}
+
+.slot-list {
+  display: grid;
+  gap: 10px;
+}
+
+.slot-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.slot-list-title {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.slot-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.slot-rows > li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.slot-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--panel) 85%, transparent);
+  padding: 10px 12px;
+  cursor: pointer;
+  color: inherit;
+  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
+}
+
+.slot-row:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+
+.slot-row.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft, #f8e7e2) 70%, var(--panel));
+  transform: translateY(-1px);
+}
+
+.slot-row.conflict {
+  border-color: color-mix(in srgb, #b42318 55%, var(--line));
+}
+
+.slot-row-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.slot-row-body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.slot-row-body strong {
+  font-size: 0.92rem;
+}
+
+.slot-row-body .muted {
+  font-size: 0.8rem;
+}
+
+.slot-remove {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--muted);
+  width: 40px;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+.slot-remove:hover {
+  background: rgba(0, 0, 0, 0.04);
+  color: var(--ink);
+}

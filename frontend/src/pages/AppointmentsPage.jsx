@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import { Alert, Button, ButtonLink, EmptyState, SkeletonList, StatusPill } from '../components/ui'
 import {
@@ -31,6 +31,7 @@ function parseVista(value) {
 
 export default function AppointmentsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
+  const location = useLocation()
   const vista = parseVista(searchParams.get('vista'))
   const dateParam = searchParams.get('data')
   const current = dateParam ? parseLocal(`${dateParam}T12:00:00`) : new Date()
@@ -40,6 +41,13 @@ export default function AppointmentsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
+
+  useEffect(() => {
+    if (location.state?.batchInfo) {
+      setInfo(location.state.batchInfo)
+      window.history.replaceState({}, document.title)
+    }
+  }, [location.state])
 
   const weekStart = useMemo(() => startOfWeek(current), [dateParam]) // eslint-disable-line react-hooks/exhaustive-deps
   const weekDays = useMemo(

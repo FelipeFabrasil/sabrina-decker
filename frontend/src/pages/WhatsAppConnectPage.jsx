@@ -9,6 +9,9 @@ const STATUS_POLL_MS = 4000
 /** UI expiry hint; backend reuses the same code for ~50s unless force. */
 const CODE_TTL_MS = 60_000
 
+const REPLACE_SESSION_CONFIRM =
+  'Isso desconecta o WhatsApp atual desta agenda. Continuar?'
+
 function formatPairingCode(code) {
   const raw = String(code || '')
     .replace(/\s+/g, '')
@@ -26,13 +29,32 @@ function formatCountdown(msLeft) {
   return `${m}:${String(s).padStart(2, '0')}`
 }
 
+/** Formats Evolution digits (e.g. 5511987654321) for display. */
+function formatConnectedPhone(phone) {
+  const digits = String(phone || '').replace(/\D/g, '')
+  if (!digits) return null
+  let rest = digits
+  let country = ''
+  if (rest.startsWith('55') && rest.length >= 12) {
+    country = '+55 '
+    rest = rest.slice(2)
+  }
+  if (rest.length === 11) {
+    return `${country}(${rest.slice(0, 2)}) ${rest.slice(2, 7)}-${rest.slice(7)}`
+  }
+  if (rest.length === 10) {
+    return `${country}(${rest.slice(0, 2)}) ${rest.slice(2, 6)}-${rest.slice(6)}`
+  }
+  return country ? `${country}${rest}` : rest
+}
+
 export default function WhatsAppConnectPage() {
   const [status, setStatus] = useState(null)
   const [qr, setQr] = useState(null)
   const [pairing, setPairing] = useState(null)
   const [codeIssuedAt, setCodeIssuedAt] = useState(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
-  const [mode, setMode] = useState('phone') // phone | qr
+  const [phoneAltOpen, setPhoneAltOpen] = useState(false)
   const [phone, setPhone] = useState('')
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
@@ -40,6 +62,7 @@ export default function WhatsAppConnectPage() {
   const [busy, setBusy] = useState(false)
   const pollRef = useRef(null)
   const generatingRef = useRef(false)
+  const qrRequestedRef = useRef(false)
 
   const clearPoll = useCallback(() => {
     if (pollRef.current) {
@@ -55,31 +78,37 @@ export default function WhatsAppConnectPage() {
       setQr(null)
       setPairing(null)
       setCodeIssuedAt(null)
+      qrRequestedRef.current = false
     }
     return next
   }, [])
 
   const applyConnectedPayload = useCallback((payload) => {
     if (!payload?.connected) return
-    setStatus({
+    setStatus((prev) => ({
       configured: payload.configured,
       connected: true,
       status: 'conectado',
       state: payload.state,
       instance: payload.instance,
       detail: payload.detail,
-    })
+      phone: prev?.phone || null,
+    }))
     setQr(null)
     setPairing(null)
     setCodeIssuedAt(null)
+    qrRequestedRef.current = false
   }, [])
 
-  const loadQr = useCallback(async () => {
-    const payload = await api.whatsappQr()
-    setQr(payload)
-    applyConnectedPayload(payload)
-    return payload
-  }, [applyConnectedPayload])
+  const loadQr = useCallback(
+    async ({ force = false } = {}) => {
+      const payload = await api.whatsappQr({ force })
+      setQr(payload)
+      applyConnectedPayload(payload)
+      return payload
+    },
+    [applyConnectedPayload],
+  )
 
   const requestPairingCode = useCallback(
     async (rawPhone, { force = false } = {}) => {
@@ -100,6 +129,11 @@ export default function WhatsAppConnectPage() {
     [applyConnectedPayload],
   )
 
+  const confirmReplaceIfConnected = useCallback(() => {
+    if (!status?.connected) return true
+    return window.confirm(REPLACE_SESSION_CONFIRM)
+  }, [status?.connected])
+
   const bootstrap = useCallback(async () => {
     setLoading(true)
     setError('')
@@ -117,7 +151,32 @@ export default function WhatsAppConnectPage() {
     return clearPoll
   }, [bootstrap, clearPoll])
 
-  // Status-only poll while disconnected. Never regenerates pairing code or QR.
+  // Load QR once when disconnected — never from the status poll.
+  useEffect(() => {
+    if (loading || !status?.configured || status?.connected) return undefined
+    if (qrRequestedRef.current) return undefined
+    qrRequestedRef.current = true
+    let cancelled = false
+    ;(async () => {
+      try {
+        const payload = await api.whatsappQr({ force: false })
+        if (cancelled) return
+        setQr(payload)
+        if (payload?.connected) {
+          applyConnectedPayload(payload)
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message || 'Falha ao carregar o QR')
+        }
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [loading, status?.configured, status?.connected, applyConnectedPayload])
+
+  // Status-only poll while disconnected.
   useEffect(() => {
     clearPoll()
     const needsPoll = status?.configured && !status?.connected
@@ -138,7 +197,6 @@ export default function WhatsAppConnectPage() {
     return clearPoll
   }, [status?.configured, status?.connected, clearPoll, refreshStatus])
 
-  // Tick countdown for the visible pairing code (does not call the API).
   useEffect(() => {
     if (!pairing?.pairingCode || !codeIssuedAt) return undefined
     setNowMs(Date.now())
@@ -154,24 +212,27 @@ export default function WhatsAppConnectPage() {
   async function handleGenerateCode(event, { force = false } = {}) {
     event?.preventDefault()
     if (generatingRef.current) return
+    if (!confirmReplaceIfConnected()) return
     generatingRef.current = true
     setBusy(true)
     setError('')
     setInfo('')
     try {
-      const wantForce = force || hasLiveCode
+      const wantForce = force || hasLiveCode || Boolean(status?.connected)
       const payload = await requestPairingCode(phone, { force: wantForce })
-      setMode('phone')
+      setPhoneAltOpen(true)
       if (payload?.pairingCode) {
         setInfo(
           wantForce
             ? 'Novo código gerado. Digite-o no WhatsApp do celular.'
             : 'Código gerado. Digite-o no WhatsApp do celular.',
         )
+      } else if (payload?.connected) {
+        setInfo('WhatsApp já estava conectado.')
       } else {
         setError(
           payload?.detail ||
-            'Código ainda não disponível. Toque em Gerar código de novo em instantes.',
+            'Código ainda não disponível. Prefira o QR em outro aparelho.',
         )
       }
     } catch (err) {
@@ -198,27 +259,14 @@ export default function WhatsAppConnectPage() {
     }
   }
 
-  async function handleShowQr() {
-    setMode('qr')
-    setBusy(true)
-    setError('')
-    setInfo('')
-    try {
-      await loadQr()
-    } catch (err) {
-      setError(err.message || 'Falha ao carregar o QR')
-    } finally {
-      setBusy(false)
-    }
-  }
-
   async function handleRefreshQr() {
+    if (!confirmReplaceIfConnected()) return
     setBusy(true)
     setError('')
     setInfo('')
     try {
-      await loadQr()
-      setInfo('QR atualizado. Escaneie a partir de um computador ou outro aparelho.')
+      await loadQr({ force: Boolean(status?.connected) })
+      setInfo('QR atualizado. Escaneie a partir de outro aparelho.')
     } catch (err) {
       setError(err.message || 'Falha ao atualizar o QR')
     } finally {
@@ -237,7 +285,7 @@ export default function WhatsAppConnectPage() {
       setQr(null)
       setPairing(null)
       setCodeIssuedAt(null)
-      setMode('phone')
+      qrRequestedRef.current = false
       setInfo('WhatsApp desconectado.')
     } catch (err) {
       setError(err.message || 'Falha ao desconectar')
@@ -247,6 +295,7 @@ export default function WhatsAppConnectPage() {
   }
 
   async function handleReconnect() {
+    if (status?.connected && !window.confirm(REPLACE_SESSION_CONFIRM)) return
     setBusy(true)
     setError('')
     setInfo('')
@@ -255,13 +304,15 @@ export default function WhatsAppConnectPage() {
       setQr(null)
       setPairing(null)
       setCodeIssuedAt(null)
-      setMode('phone')
+      qrRequestedRef.current = false
       const next = await refreshStatus()
-      setInfo(
-        next.connected
-          ? 'WhatsApp já estava conectado.'
-          : 'Pronto para parear de novo — use o código no celular.',
-      )
+      if (next.connected) {
+        setInfo('WhatsApp já estava conectado.')
+      } else {
+        setInfo('Pronto para parear de novo — use o QR em outro aparelho.')
+        qrRequestedRef.current = true
+        await loadQr({ force: false })
+      }
     } catch (err) {
       setError(err.message || 'Falha ao reconectar')
     } finally {
@@ -273,11 +324,12 @@ export default function WhatsAppConnectPage() {
   const configured = status?.configured !== false
   const statusLabel = connected ? 'Conectado' : 'Desconectado'
   const displayCode = formatPairingCode(pairing?.pairingCode)
+  const connectedPhone = formatConnectedPhone(status?.phone)
   const generateLabel = hasLiveCode
-    ? busy && mode === 'phone'
+    ? busy
       ? 'Gerando…'
       : 'Gerar novo código'
-    : busy && mode === 'phone'
+    : busy
       ? 'Gerando…'
       : 'Gerar código'
 
@@ -285,7 +337,7 @@ export default function WhatsAppConnectPage() {
     <div className="agenda-surface animate-fade">
       <PageHeader
         title="Conectar WhatsApp"
-        subtitle="Pareie o número da Sabrina pelo celular (código) ou pelo QR no computador."
+        subtitle="Escaneie o QR em outro aparelho. O código por número é só alternativa."
         actions={
           <Link to="/conta" className="btn btn-ghost whatsapp-back-conta">
             Conta
@@ -319,43 +371,80 @@ export default function WhatsAppConnectPage() {
         ) : null}
 
         {connected ? (
-          <p className="whatsapp-lead">
-            Pronto. Envio de agenda e lembretes automáticos de 24h usam este número.
-          </p>
+          <div className="whatsapp-connected-panel">
+            <p className="whatsapp-lead">
+              WhatsApp conectado. Envio de agenda e lembretes automáticos de 24h usam este número.
+            </p>
+            {connectedPhone ? (
+              <p className="whatsapp-connected-phone font-display">{connectedPhone}</p>
+            ) : (
+              <p className="muted">Número conectado disponível após a sincronização com a Evolution.</p>
+            )}
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleDisconnect}
+              disabled={busy || loading}
+            >
+              Desconectar
+            </Button>
+          </div>
         ) : null}
 
         {!connected && configured ? (
           <>
-            <div className="whatsapp-mode-tabs" role="tablist" aria-label="Forma de conexão">
-              <button
+            <div className="whatsapp-qr-block">
+              <ol className="whatsapp-steps">
+                <li>
+                  Abra esta página em <strong>outro aparelho</strong> (computador ou outro celular).
+                  Não dá para escanear o QR na própria tela do WhatsApp da Sabrina.
+                </li>
+                <li>
+                  No celular da Sabrina: <strong>WhatsApp → Aparelhos conectados → Conectar um
+                  aparelho</strong> e aponte a câmera para o QR abaixo.
+                </li>
+              </ol>
+
+              <div className="whatsapp-qr-frame" aria-label="QR Code do WhatsApp">
+                {qr?.qrBase64 ? (
+                  <img src={qr.qrBase64} alt="QR Code para conectar o WhatsApp" />
+                ) : (
+                  <p className="muted">
+                    {qr?.detail || (busy || loading ? 'Carregando QR…' : 'QR indisponível — toque em Atualizar')}
+                  </p>
+                )}
+              </div>
+              <p className="muted whatsapp-poll-hint">
+                O status atualiza sozinho até conectar. O QR só muda se você tocar em Atualizar.
+              </p>
+              <Button
                 type="button"
-                role="tab"
-                aria-selected={mode === 'phone'}
-                className={`whatsapp-mode-tab ${mode === 'phone' ? 'is-active' : ''}`}
-                onClick={() => setMode('phone')}
+                className="btn-primary"
+                onClick={handleRefreshQr}
+                disabled={busy || loading}
               >
-                Conectar pelo celular (código)
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === 'qr'}
-                className={`whatsapp-mode-tab ${mode === 'qr' ? 'is-active' : ''}`}
-                onClick={handleShowQr}
-              >
-                QR no computador
-              </button>
+                {busy ? 'Aguarde…' : 'Atualizar QR'}
+              </Button>
             </div>
 
-            {mode === 'phone' ? (
+            <details
+              className="whatsapp-alt-details"
+              open={phoneAltOpen}
+              onToggle={(event) => setPhoneAltOpen(event.currentTarget.open)}
+            >
+              <summary className="whatsapp-alt-summary">Tentar com código por número</summary>
               <div className="whatsapp-phone-block">
+                <Alert tone="error">
+                  Em produção o código por número pode não funcionar no WhatsApp. Prefira o QR em
+                  outro aparelho.
+                </Alert>
                 <ol className="whatsapp-steps">
                   <li>Digite o WhatsApp da Sabrina (DDD + número) e toque em Gerar código.</li>
                   <li>
                     No celular: <strong>WhatsApp → Aparelhos conectados → Conectar um aparelho →
                     Conectar com número de telefone</strong>.
                   </li>
-                  <li>Digite o código de 8 caracteres que aparecer abaixo (válido por cerca de 1 min).</li>
+                  <li>Digite o código de 8 caracteres (válido por cerca de 1 min).</li>
                 </ol>
 
                 <form
@@ -374,7 +463,7 @@ export default function WhatsAppConnectPage() {
                       required
                     />
                   </Field>
-                  <Button type="submit" className="btn-primary" disabled={busy || loading}>
+                  <Button type="submit" variant="secondary" disabled={busy || loading}>
                     {generateLabel}
                   </Button>
                 </form>
@@ -391,7 +480,7 @@ export default function WhatsAppConnectPage() {
                     </p>
                     {!codeExpired ? (
                       <p className="whatsapp-code-ttl muted">
-                        Expira em {formatCountdown(codeMsLeft)} — digite no celular antes disso.
+                        Expira em {formatCountdown(codeMsLeft)}.
                       </p>
                     ) : (
                       <p className="whatsapp-code-ttl muted">
@@ -418,42 +507,12 @@ export default function WhatsAppConnectPage() {
                         Gerar novo código
                       </Button>
                     </div>
-                    <p className="muted whatsapp-poll-hint">
-                      Status atualiza sozinho até conectar — o código só muda se você pedir outro.
-                    </p>
                   </div>
                 ) : pairing?.detail ? (
                   <p className="muted">{pairing.detail}</p>
                 ) : null}
               </div>
-            ) : (
-              <div className="whatsapp-qr-block">
-                <p className="whatsapp-lead">
-                  Use em um computador (ou outro aparelho): escaneie o QR com o WhatsApp da
-                  Sabrina — WhatsApp → Aparelhos conectados → Conectar um aparelho.
-                </p>
-                <div className="whatsapp-qr-frame" aria-label="QR Code do WhatsApp">
-                  {qr?.qrBase64 ? (
-                    <img src={qr.qrBase64} alt="QR Code para conectar o WhatsApp" />
-                  ) : (
-                    <p className="muted">
-                      {qr?.detail || (busy ? 'Carregando QR…' : 'QR indisponível — toque em Atualizar')}
-                    </p>
-                  )}
-                </div>
-                <p className="muted whatsapp-poll-hint">
-                  Status atualiza sozinha até conectar. Atualize o QR manualmente se expirar.
-                </p>
-                <Button
-                  type="button"
-                  className="btn-primary"
-                  onClick={handleRefreshQr}
-                  disabled={busy || loading}
-                >
-                  {busy ? 'Aguarde…' : 'Atualizar QR'}
-                </Button>
-              </div>
-            )}
+            </details>
           </>
         ) : null}
 
@@ -465,20 +524,21 @@ export default function WhatsAppConnectPage() {
             <Button
               type="button"
               variant="secondary"
-              onClick={handleDisconnect}
-              disabled={busy || loading}
+              onClick={handleReconnect}
+              disabled={busy || loading || !configured}
             >
-              Desconectar
+              Trocar conexão
             </Button>
-          ) : null}
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={handleReconnect}
-            disabled={busy || loading || !configured}
-          >
-            {connected ? 'Reconectar' : 'Recomeçar pareamento'}
-          </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleReconnect}
+              disabled={busy || loading || !configured}
+            >
+              Recomeçar pareamento
+            </Button>
+          )}
         </div>
       </div>
     </div>

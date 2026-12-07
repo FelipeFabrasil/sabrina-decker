@@ -56,6 +56,7 @@ function statusBody() {
     state: connected ? 'open' : 'close',
     instance: 'sabrina-decker',
     detail: connected ? null : 'Aguardando leitura do QR',
+    phone: connected ? '5511987654321' : null,
   }
 }
 
@@ -112,6 +113,10 @@ const server = http.createServer((req, res) => {
   }
 
   if (url === '/api/whatsapp/qr') {
+    const force = String(req.url).includes('force=true')
+    if (force && connected) {
+      connected = false
+    }
     return json(res, 200, qrBody())
   }
 

@@ -33,8 +33,16 @@ public class WhatsAppConnectionService {
     }
 
     public WhatsAppQrResponse qr() {
+        return qr(false);
+    }
+
+    /**
+     * @param force when {@code true}, replaces an open session (logout then new QR). Without force,
+     *     an already-connected instance is left untouched.
+     */
+    public WhatsAppQrResponse qr(boolean force) {
         try {
-            return toQr(whatsAppClient.fetchQr());
+            return toQr(whatsAppClient.fetchQr(force));
         } catch (EvolutionClientException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, ex.getMessage(), ex);
         }
@@ -53,7 +61,7 @@ public class WhatsAppConnectionService {
                     return cachedPairing.response();
                 }
 
-                WhatsAppQrResponse response = toQr(whatsAppClient.fetchPairingCode(number));
+                WhatsAppQrResponse response = toQr(whatsAppClient.fetchPairingCode(number, force));
                 if (response.connected()) {
                     clearPairingCacheUnlocked();
                     return response;
@@ -88,6 +96,7 @@ public class WhatsAppConnectionService {
     public WhatsAppQrResponse reconnect() {
         clearPairingCache();
         try {
+            // Explicit reconnect endpoint — intentional session replace after UI confirmation.
             return toQr(whatsAppClient.reconnect());
         } catch (EvolutionClientException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, ex.getMessage(), ex);
@@ -118,7 +127,8 @@ public class WhatsAppConnectionService {
                 snapshot.statusLabel(),
                 snapshot.state(),
                 snapshot.instance(),
-                snapshot.detail());
+                snapshot.detail(),
+                snapshot.phone());
     }
 
     private static WhatsAppQrResponse toQr(QrSnapshot snapshot) {

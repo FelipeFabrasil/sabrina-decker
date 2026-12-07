@@ -844,29 +844,45 @@ textarea.input {
   gap: 16px;
 }
 
-.whatsapp-mode-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+.whatsapp-connected-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 14px;
+  border-radius: calc(var(--radius) - 4px);
+  border: 1px solid color-mix(in srgb, var(--ok) 35%, var(--line));
+  background: color-mix(in srgb, var(--ok) 8%, var(--panel));
 }
 
-.whatsapp-mode-tab {
+.whatsapp-connected-phone {
+  margin: 0;
+  font-size: clamp(1.35rem, 5vw, 1.75rem);
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+
+.whatsapp-alt-details {
   border: 1px solid var(--line);
-  background: var(--panel);
-  color: var(--muted);
   border-radius: 12px;
-  padding: 0.7rem 0.55rem;
-  font-size: 0.85rem;
-  font-weight: 600;
-  line-height: 1.25;
-  cursor: pointer;
+  padding: 0.35rem 0.85rem 0.85rem;
+  background: color-mix(in srgb, var(--panel) 88%, var(--cream));
 }
 
-.whatsapp-mode-tab.is-active {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent-soft) 70%, var(--panel));
+.whatsapp-alt-summary {
+  cursor: pointer;
+  list-style: none;
+  padding: 0.75rem 0.15rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.whatsapp-alt-summary::-webkit-details-marker {
+  display: none;
+}
+
+.whatsapp-alt-details[open] .whatsapp-alt-summary {
   color: var(--accent-deep);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+  margin-bottom: 0.35rem;
 }
 
 .whatsapp-steps {
@@ -1043,8 +1059,8 @@ textarea.input {
     width: 100%;
   }
 
-  .whatsapp-mode-tabs {
-    grid-template-columns: 1fr;
+  .whatsapp-alt-details {
+    padding-inline: 0.7rem;
   }
 
   .whatsapp-back-conta {

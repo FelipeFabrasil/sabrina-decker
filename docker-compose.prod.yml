@@ -103,8 +103,10 @@ services:
     networks:
       - sabrina
 
+  # Evolution dedicada da Sabrina (volumes/DB próprios). NÃO é o host da Carol.
+  # Imagem alinhada à Carol (v2.3.8) — Baileys na 2.2.3 dava Timed Out / pairingCode vazio.
   evolution-api:
-    image: evoapicloud/evolution-api:v2.2.3
+    image: evoapicloud/evolution-api:v2.3.8
     container_name: sabrina-evolution-api
     restart: unless-stopped
     depends_on:
@@ -129,14 +131,15 @@ services:
       DATABASE_SAVE_MESSAGE_UPDATE: "true"
       DATABASE_SAVE_DATA_CONTACTS: "true"
       DATABASE_SAVE_DATA_CHATS: "true"
+      DATABASE_SAVE_DATA_LABELS: "true"
+      DATABASE_SAVE_DATA_HISTORIC: "true"
       CACHE_REDIS_ENABLED: "true"
       CACHE_REDIS_URI: redis://evolution-redis:6380/1
       CACHE_REDIS_PREFIX_KEY: evolution
-      CONFIG_SESSION_PHONE_CLIENT: Chrome
-      CONFIG_SESSION_PHONE_NAME: Chrome
-      # Outdated WA Web version → pairingCode stays null. Update from WhatsApp Web → Ajuda.
-      # This only affects the Sabrina Evolution container in THIS compose (not Carol's).
-      CONFIG_SESSION_PHONE_VERSION: "${CONFIG_SESSION_PHONE_VERSION:-2.3000.1037170828}"
+      # Obrigatório no container (Carol usa o mesmo trio). Sem isso Baileys timeout / pairingCode null.
+      CONFIG_SESSION_PHONE_CLIENT: ${CONFIG_SESSION_PHONE_CLIENT:-Chrome}
+      CONFIG_SESSION_PHONE_NAME: ${CONFIG_SESSION_PHONE_NAME:-Chrome}
+      CONFIG_SESSION_PHONE_VERSION: ${CONFIG_SESSION_PHONE_VERSION:-2.3000.1037170828}
       LOG_LEVEL: ERROR,WARN,INFO,LOG
       QRCODE_LIMIT: "30"
     volumes:

@@ -133,10 +133,11 @@ public class EvolutionWhatsAppClient {
     /**
      * Requests an 8-character phone pairing code from Evolution.
      *
-     * <p>v2.2.x reliably needs the number at <strong>create</strong> time. We delete only {@link
-     * EvolutionProperties#getInstance()} and recreate with {@code number}, {@code qrcode:false},
-     * {@code WHATSAPP-BAILEYS}, then call {@code connect?number=} at most twice (fast — avoids proxy
-     * 502s). Never treats the QR {@code code} (e.g. {@code 2@…}) as the pairing code.
+     * <p>Evolution v2.3.x (same routes as 2.2): pairing is reliable when the number is set at
+     * <strong>create</strong> time. We delete only {@link EvolutionProperties#getInstance()} and
+     * recreate with {@code number}, {@code qrcode:false}, {@code WHATSAPP-BAILEYS}, then call {@code
+     * connect?number=} at most twice (fast — avoids proxy timeouts). Never treats the QR {@code
+     * code} (e.g. {@code 2@…}) as the pairing code.
      */
     public QrSnapshot fetchPairingCode(String phone) {
         String number = requireBrazilWhatsAppNumber(phone);
@@ -504,7 +505,7 @@ public class EvolutionWhatsAppClient {
         }
     }
 
-    /** Evolution v2.2.3 exposes restart as POST {@code /instance/restart/{instance}} (not PUT). */
+    /** Evolution v2.2+/v2.3.x: restart is POST {@code /instance/restart/{instance}} (not PUT). */
     private void tryRestart() {
         try {
             client()

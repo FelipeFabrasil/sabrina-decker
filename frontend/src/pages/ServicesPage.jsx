@@ -27,6 +27,7 @@ export default function ServicesPage() {
   const [filter, setFilter] = useState('ativos')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [exporting, setExporting] = useState(false)
 
   async function load() {
     setLoading(true)
@@ -106,6 +107,18 @@ export default function ServicesPage() {
     }
   }
 
+  async function handleExportPdf() {
+    setExporting(true)
+    setError('')
+    try {
+      await api.downloadPriceCatalog()
+    } catch (err) {
+      setError(err.message || 'Falha ao gerar tabela de valores')
+    } finally {
+      setExporting(false)
+    }
+  }
+
   return (
     <div className="animate-fade">
       <PageHeader
@@ -122,6 +135,14 @@ export default function ServicesPage() {
               <option value="ativos">Ativos</option>
               <option value="todos">Todos</option>
             </select>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleExportPdf}
+              disabled={exporting || loading}
+            >
+              {exporting ? 'Gerando…' : 'Tabela de valores'}
+            </Button>
             <Button type="button" onClick={openCreate}>
               + Novo
             </Button>

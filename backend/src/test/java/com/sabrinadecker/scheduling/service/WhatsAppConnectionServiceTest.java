@@ -1,6 +1,8 @@
 package com.sabrinadecker.scheduling.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -56,7 +58,7 @@ class WhatsAppConnectionServiceTest {
 
     @Test
     void pairingCodeMapsEightCharCode() {
-        when(whatsAppClient.fetchPairingCode("11987654321"))
+        when(whatsAppClient.fetchPairingCode("5511987654321"))
                 .thenReturn(
                         new QrSnapshot(
                                 true, "connecting", "sabrina-decker", null, "WZYEH1YY", null));
@@ -64,12 +66,45 @@ class WhatsAppConnectionServiceTest {
         WhatsAppQrResponse response = service.pairingCode("11987654321");
         assertThat(response.pairingCode()).isEqualTo("WZYEH1YY");
         assertThat(response.connected()).isFalse();
-        verify(whatsAppClient).fetchPairingCode("11987654321");
+        verify(whatsAppClient).fetchPairingCode("5511987654321");
+    }
+
+    @Test
+    void pairingCodeReusesCachedCodeWithoutCallingEvolutionAgain() {
+        when(whatsAppClient.fetchPairingCode("5511987654321"))
+                .thenReturn(
+                        new QrSnapshot(
+                                true, "connecting", "sabrina-decker", null, "CACHEOK1", null));
+
+        WhatsAppQrResponse first = service.pairingCode("11987654321", false);
+        WhatsAppQrResponse second = service.pairingCode("11987654321", false);
+
+        assertThat(first.pairingCode()).isEqualTo("CACHEOK1");
+        assertThat(second.pairingCode()).isEqualTo("CACHEOK1");
+        verify(whatsAppClient, times(1)).fetchPairingCode("5511987654321");
+    }
+
+    @Test
+    void pairingCodeForceBypassesCache() {
+        when(whatsAppClient.fetchPairingCode("5511987654321"))
+                .thenReturn(
+                        new QrSnapshot(
+                                true, "connecting", "sabrina-decker", null, "FIRST001", null))
+                .thenReturn(
+                        new QrSnapshot(
+                                true, "connecting", "sabrina-decker", null, "SECOND02", null));
+
+        WhatsAppQrResponse first = service.pairingCode("11987654321", false);
+        WhatsAppQrResponse second = service.pairingCode("11987654321", true);
+
+        assertThat(first.pairingCode()).isEqualTo("FIRST001");
+        assertThat(second.pairingCode()).isEqualTo("SECOND02");
+        verify(whatsAppClient, times(2)).fetchPairingCode("5511987654321");
     }
 
     @Test
     void pairingCodeRejectsEmptyCodePayload() {
-        when(whatsAppClient.fetchPairingCode("11987654321"))
+        when(whatsAppClient.fetchPairingCode(anyString()))
                 .thenReturn(
                         new QrSnapshot(
                                 true,

@@ -132,10 +132,10 @@ export const api = {
     request(`/api/appointments/${id}/send-reminder`, { method: 'POST' }),
   whatsappStatus: () => request('/api/whatsapp/status'),
   whatsappQr: () => request('/api/whatsapp/qr'),
-  whatsappPairingCode: (phone) =>
+  whatsappPairingCode: (phone, { force = false } = {}) =>
     request('/api/whatsapp/pairing-code', {
       method: 'POST',
-      body: JSON.stringify({ phone }),
+      body: JSON.stringify({ phone, force: Boolean(force) }),
     }),
   whatsappDisconnect: () =>
     request('/api/whatsapp/disconnect', { method: 'POST' }),

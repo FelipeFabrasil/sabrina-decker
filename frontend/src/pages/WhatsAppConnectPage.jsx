@@ -4,7 +4,10 @@ import { api } from '../api'
 import { Alert, Button, Field, PageHeader } from '../components/ui'
 import { copyText, whatsappDigits } from '../lib/format'
 
-const POLL_MS = 4000
+/** Background poll: status only — never POST pairing-code / GET qr. */
+const STATUS_POLL_MS = 4000
+/** UI expiry hint; backend reuses the same code for ~50s unless force. */
+const CODE_TTL_MS = 60_000
 
 function formatPairingCode(code) {
   const raw = String(code || '')
@@ -16,10 +19,19 @@ function formatPairingCode(code) {
   return raw
 }
 
+function formatCountdown(msLeft) {
+  const totalSec = Math.max(0, Math.ceil(msLeft / 1000))
+  const m = Math.floor(totalSec / 60)
+  const s = totalSec % 60
+  return `${m}:${String(s).padStart(2, '0')}`
+}
+
 export default function WhatsAppConnectPage() {
   const [status, setStatus] = useState(null)
   const [qr, setQr] = useState(null)
   const [pairing, setPairing] = useState(null)
+  const [codeIssuedAt, setCodeIssuedAt] = useState(null)
+  const [nowMs, setNowMs] = useState(() => Date.now())
   const [mode, setMode] = useState('phone') // phone | qr
   const [phone, setPhone] = useState('')
   const [error, setError] = useState('')
@@ -27,7 +39,7 @@ export default function WhatsAppConnectPage() {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const pollRef = useRef(null)
-  const phoneRef = useRef('')
+  const generatingRef = useRef(false)
 
   const clearPoll = useCallback(() => {
     if (pollRef.current) {
@@ -39,6 +51,11 @@ export default function WhatsAppConnectPage() {
   const refreshStatus = useCallback(async () => {
     const next = await api.whatsappStatus()
     setStatus(next)
+    if (next?.connected) {
+      setQr(null)
+      setPairing(null)
+      setCodeIssuedAt(null)
+    }
     return next
   }, [])
 
@@ -54,6 +71,7 @@ export default function WhatsAppConnectPage() {
     })
     setQr(null)
     setPairing(null)
+    setCodeIssuedAt(null)
   }, [])
 
   const loadQr = useCallback(async () => {
@@ -64,14 +82,18 @@ export default function WhatsAppConnectPage() {
   }, [applyConnectedPayload])
 
   const requestPairingCode = useCallback(
-    async (rawPhone) => {
+    async (rawPhone, { force = false } = {}) => {
       const digits = whatsappDigits(rawPhone)
       if (!digits || (digits.length !== 12 && digits.length !== 13)) {
         throw new Error('Informe DDD + número (ex.: 11987654321)')
       }
-      const payload = await api.whatsappPairingCode(digits)
+      const payload = await api.whatsappPairingCode(digits, { force })
       setPairing(payload)
-      phoneRef.current = digits
+      if (payload?.pairingCode) {
+        setCodeIssuedAt(Date.now())
+      } else {
+        setCodeIssuedAt(null)
+      }
       applyConnectedPayload(payload)
       return payload
     },
@@ -95,6 +117,7 @@ export default function WhatsAppConnectPage() {
     return clearPoll
   }, [bootstrap, clearPoll])
 
+  // Status-only poll while disconnected. Never regenerates pairing code or QR.
   useEffect(() => {
     clearPoll()
     const needsPoll = status?.configured && !status?.connected
@@ -105,51 +128,46 @@ export default function WhatsAppConnectPage() {
         const next = await refreshStatus()
         if (next.connected) {
           setInfo('WhatsApp conectado com sucesso.')
-          setQr(null)
-          setPairing(null)
           clearPoll()
-          return
-        }
-        if (mode === 'qr') {
-          await loadQr()
-        } else if (phoneRef.current) {
-          // Refresh pairing code while waiting; Evolution rotates codes.
-          try {
-            const payload = await api.whatsappPairingCode(phoneRef.current)
-            if (payload?.pairingCode) {
-              setPairing(payload)
-            }
-            applyConnectedPayload(payload)
-          } catch {
-            // Keep the last good code on screen if a poll fails.
-          }
         }
       } catch {
         // Keep polling; transient Evolution hiccups are common during pairing.
       }
-    }, POLL_MS)
+    }, STATUS_POLL_MS)
 
     return clearPoll
-  }, [
-    status?.configured,
-    status?.connected,
-    mode,
-    clearPoll,
-    loadQr,
-    refreshStatus,
-    applyConnectedPayload,
-  ])
+  }, [status?.configured, status?.connected, clearPoll, refreshStatus])
 
-  async function handleGenerateCode(event) {
+  // Tick countdown for the visible pairing code (does not call the API).
+  useEffect(() => {
+    if (!pairing?.pairingCode || !codeIssuedAt) return undefined
+    setNowMs(Date.now())
+    const id = setInterval(() => setNowMs(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [pairing?.pairingCode, codeIssuedAt])
+
+  const codeMsLeft =
+    pairing?.pairingCode && codeIssuedAt ? CODE_TTL_MS - (nowMs - codeIssuedAt) : 0
+  const codeExpired = Boolean(pairing?.pairingCode && codeIssuedAt && codeMsLeft <= 0)
+  const hasLiveCode = Boolean(pairing?.pairingCode && !codeExpired)
+
+  async function handleGenerateCode(event, { force = false } = {}) {
     event?.preventDefault()
+    if (generatingRef.current) return
+    generatingRef.current = true
     setBusy(true)
     setError('')
     setInfo('')
     try {
-      const payload = await requestPairingCode(phone)
+      const wantForce = force || hasLiveCode
+      const payload = await requestPairingCode(phone, { force: wantForce })
       setMode('phone')
       if (payload?.pairingCode) {
-        setInfo('Código gerado. Digite-o no WhatsApp do celular.')
+        setInfo(
+          wantForce
+            ? 'Novo código gerado. Digite-o no WhatsApp do celular.'
+            : 'Código gerado. Digite-o no WhatsApp do celular.',
+        )
       } else {
         setError(
           payload?.detail ||
@@ -160,13 +178,14 @@ export default function WhatsAppConnectPage() {
       setInfo('')
       setError(err.message || 'Falha ao gerar o código')
     } finally {
+      generatingRef.current = false
       setBusy(false)
     }
   }
 
   async function handleCopyCode() {
     const code = pairing?.pairingCode
-    if (!code) return
+    if (!code || codeExpired) return
     setBusy(true)
     setError('')
     try {
@@ -217,7 +236,7 @@ export default function WhatsAppConnectPage() {
       setStatus(next)
       setQr(null)
       setPairing(null)
-      phoneRef.current = ''
+      setCodeIssuedAt(null)
       setMode('phone')
       setInfo('WhatsApp desconectado.')
     } catch (err) {
@@ -235,7 +254,7 @@ export default function WhatsAppConnectPage() {
       await api.whatsappReconnect()
       setQr(null)
       setPairing(null)
-      phoneRef.current = ''
+      setCodeIssuedAt(null)
       setMode('phone')
       const next = await refreshStatus()
       setInfo(
@@ -254,6 +273,13 @@ export default function WhatsAppConnectPage() {
   const configured = status?.configured !== false
   const statusLabel = connected ? 'Conectado' : 'Desconectado'
   const displayCode = formatPairingCode(pairing?.pairingCode)
+  const generateLabel = hasLiveCode
+    ? busy && mode === 'phone'
+      ? 'Gerando…'
+      : 'Gerar novo código'
+    : busy && mode === 'phone'
+      ? 'Gerando…'
+      : 'Gerar código'
 
   return (
     <div className="agenda-surface animate-fade">
@@ -329,10 +355,13 @@ export default function WhatsAppConnectPage() {
                     No celular: <strong>WhatsApp → Aparelhos conectados → Conectar um aparelho →
                     Conectar com número de telefone</strong>.
                   </li>
-                  <li>Digite o código de 8 caracteres que aparecer abaixo.</li>
+                  <li>Digite o código de 8 caracteres que aparecer abaixo (válido por cerca de 1 min).</li>
                 </ol>
 
-                <form onSubmit={handleGenerateCode} className="whatsapp-phone-form">
+                <form
+                  onSubmit={(event) => handleGenerateCode(event)}
+                  className="whatsapp-phone-form"
+                >
                   <Field label="WhatsApp (DDD + número)" hint="Ex.: 11987654321">
                     <input
                       className="input"
@@ -346,24 +375,51 @@ export default function WhatsAppConnectPage() {
                     />
                   </Field>
                   <Button type="submit" className="btn-primary" disabled={busy || loading}>
-                    {busy && mode === 'phone' ? 'Gerando…' : 'Gerar código'}
+                    {generateLabel}
                   </Button>
                 </form>
 
                 {pairing?.pairingCode ? (
                   <div className="whatsapp-code-panel" aria-live="polite">
-                    <p className="whatsapp-code-label">Seu código</p>
-                    <p className="whatsapp-code-value font-display">{displayCode}</p>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      onClick={handleCopyCode}
-                      disabled={busy}
+                    <p className="whatsapp-code-label">
+                      {codeExpired ? 'Código expirado' : 'Seu código'}
+                    </p>
+                    <p
+                      className={`whatsapp-code-value font-display ${codeExpired ? 'is-expired' : ''}`}
                     >
-                      Copiar código
-                    </Button>
+                      {displayCode}
+                    </p>
+                    {!codeExpired ? (
+                      <p className="whatsapp-code-ttl muted">
+                        Expira em {formatCountdown(codeMsLeft)} — digite no celular antes disso.
+                      </p>
+                    ) : (
+                      <p className="whatsapp-code-ttl muted">
+                        Toque em Gerar novo código para pedir outro.
+                      </p>
+                    )}
+                    <div className="whatsapp-code-actions">
+                      {!codeExpired ? (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          onClick={handleCopyCode}
+                          disabled={busy}
+                        >
+                          Copiar código
+                        </Button>
+                      ) : null}
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={(event) => handleGenerateCode(event, { force: true })}
+                        disabled={busy || loading}
+                      >
+                        Gerar novo código
+                      </Button>
+                    </div>
                     <p className="muted whatsapp-poll-hint">
-                      Esta tela atualiza sozinha até conectar.
+                      Status atualiza sozinho até conectar — o código só muda se você pedir outro.
                     </p>
                   </div>
                 ) : pairing?.detail ? (
@@ -386,7 +442,7 @@ export default function WhatsAppConnectPage() {
                   )}
                 </div>
                 <p className="muted whatsapp-poll-hint">
-                  Esta tela atualiza sozinha até conectar.
+                  Status atualiza sozinha até conectar. Atualize o QR manualmente se expirar.
                 </p>
                 <Button
                   type="button"

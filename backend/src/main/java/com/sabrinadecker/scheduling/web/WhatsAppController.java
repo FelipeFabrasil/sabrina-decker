@@ -31,10 +31,13 @@ public class WhatsAppController {
         return whatsAppConnectionService.qr();
     }
 
-    /** Same-phone pairing: Evolution connect with {@code number} → 8-char code. */
+    /**
+     * Same-phone pairing: Evolution connect with {@code number} → 8-char code. Pass {@code
+     * force:true} only when the owner asks for a new code; otherwise a recent code (~50s) is reused.
+     */
     @PostMapping("/pairing-code")
     public WhatsAppQrResponse pairingCode(@Valid @RequestBody WhatsAppPairingRequest request) {
-        return whatsAppConnectionService.pairingCode(request.phone());
+        return whatsAppConnectionService.pairingCode(request.phone(), request.forceRequested());
     }
 
     @PostMapping("/disconnect")

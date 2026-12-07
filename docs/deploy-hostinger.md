@@ -137,13 +137,13 @@ Preencha **obrigatoriamente**:
 | `POSTGRES_PASSWORD` | senha forte só do banco do app |
 | `JWT_SECRET` | `openssl rand -hex 32` |
 | `OWNER_EMAIL` | e-mail real da dona (login) |
-| `OWNER_PASSWORD` | senha forte da dona (seed no 1º boot) |
+| `OWNER_INVITE_CODE` | `openssl rand -hex 16` — código do 1º acesso / “esqueci a senha” |
 | `CORS_ALLOWED_ORIGINS` | `https://agenda.seudominio.com.br` |
 | `EVOLUTION_API_KEY` | `openssl rand -hex 32` |
 | `EVOLUTION_POSTGRES_PASSWORD` | senha forte (só rede Docker) |
 | `EVOLUTION_INSTANCE` | `sabrina-decker` (**não** reutilizar a da Carol) |
 
-Não use senhas de desenvolvimento no `.env` de produção. O seed só cria a dona se aquele `OWNER_EMAIL` ainda não existir no banco.
+**Não** defina `OWNER_PASSWORD` como senha permanente. O seed cria a dona **sem senha**; no primeiro acesso ela usa `OWNER_INVITE_CODE` e escolhe a senha. O mesmo código serve para **Esqueci minha senha** na tela de login. Logada, ela pode trocar em **Conta**.
 
 `EVOLUTION_BASE_URL` e `EVOLUTION_SERVER_URL` já apontam para `http://evolution-api:8081` (rede interna). Não precisa publicar a Evolution na internet.
 
@@ -196,7 +196,7 @@ curl -sS https://SEU_DOMINIO/api/health
 # esperado: {"status":"ok","app":"sabrina-decker"}
 ```
 
-Site: `https://SEU_DOMINIO` → tela de login da dona.
+Site: `https://SEU_DOMINIO` → tela de login da dona. No 1º acesso: e-mail → código de convite → criar senha.
 
 ---
 
@@ -240,7 +240,7 @@ Com Evolution pareada, o job interno envia lembretes para agendamentos `SCHEDULE
 ## 8. Cutover (checklist de go-live)
 
 1. [ ] Stack Hostinger no ar: `https://SEU_DOMINIO/api/health` → ok  
-2. [ ] Login da dona funciona (`OWNER_EMAIL` / senha forte do `.env`)  
+2. [ ] 1º acesso da dona: `OWNER_EMAIL` + `OWNER_INVITE_CODE` → ela cria a senha  
 3. [ ] Clientes, serviços e agenda ok  
 4. [ ] WhatsApp pareado; teste de lembrete ok  
 5. [ ] Avisar Sabrina do **endereço** (favoritos / atalho no celular)  

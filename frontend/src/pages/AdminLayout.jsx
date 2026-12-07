@@ -17,6 +17,9 @@ export default function AdminLayout() {
           </Link>
           <div className="header-actions">
             <span className="header-user">{user?.name || 'Dona'}</span>
+            <Link to="/conta" className="btn btn-ghost">
+              Conta
+            </Link>
             <button type="button" className="btn btn-ghost" onClick={logout}>
               Sair
             </button>

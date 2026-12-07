@@ -9,6 +9,11 @@ frontend/dist/
 frontend/.env
 frontend/.env.local
 
+# Produção (VPS) — nunca commitar segredos
+.env
+.env.production
+!.env.production.example
+
 # IDE / OS
 .idea/
 *.iml

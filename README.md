@@ -13,8 +13,17 @@ Login é **somente da dona**. Clientes não autenticam no sistema.
 
 ```
 backend/     API Spring Boot
-frontend/    Painel React
+frontend/    Painel React (Vite)
+deploy/      Caddy (HTTPS em produção)
+docs/        Guias (ex.: deploy Hostinger VPS)
 ```
+
+## Deploy (produção)
+
+Produção na Hostinger exige **VPS com SSH + Docker** (não shared hosting).  
+Guia completo em PT-BR: [`docs/deploy-hostinger.md`](docs/deploy-hostinger.md).
+
+Arquivos: `docker-compose.prod.yml`, `.env.production.example`, `deploy/Caddyfile`.
 
 ## Pré-requisitos
 
@@ -132,6 +141,5 @@ cd backend && mvn spring-boot:run
 - Reagendamento via WhatsApp pelo cliente
 - Upload de fotos / fichas de unha
 - Controle financeiro e pacotes
-- Deploy (Docker Compose, HTTPS, secrets reais)
 - Troca de senha / reset e auditoria
 - CI contínua

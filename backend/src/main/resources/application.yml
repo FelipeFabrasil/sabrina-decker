@@ -27,7 +27,9 @@ app:
     secret: ${JWT_SECRET:change-me-to-a-long-random-secret-key-at-least-32-chars}
     expiration-ms: ${JWT_EXPIRATION_MS:86400000}
   owner:
-    email: ${OWNER_EMAIL:sabrina@decker.local}
+    username: ${OWNER_USERNAME:Sabrina Decker}
+    # Legacy — only used to find rows seeded before username login.
+    email: ${OWNER_EMAIL:}
     # Legacy bootstrap only — first access uses invite code (OWNER_INVITE_CODE), not this password.
     password: ${OWNER_PASSWORD:sabrina123}
     invite-code: ${OWNER_INVITE_CODE:sabrina-primeira-senha}

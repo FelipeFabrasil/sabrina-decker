@@ -18,7 +18,7 @@ public class OwnerUserDetailsService implements UserDetailsService {
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
         return ownerUserRepository
-                .findByEmailIgnoreCase(username)
+                .findByUsernameIgnoreCase(username)
                 .map(OwnerUserDetails::new)
                 .orElseThrow(() -> new UsernameNotFoundException("Owner not found: " + username));
     }

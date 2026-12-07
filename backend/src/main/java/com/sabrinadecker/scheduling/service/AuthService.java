@@ -45,9 +45,9 @@ public class AuthService {
     }
 
     public AuthResponse login(LoginRequest request) {
-        String email = normalizeEmail(request.email());
+        String username = normalizeUsername(request.username());
         OwnerUser owner = ownerUserRepository
-                .findByEmailIgnoreCase(email)
+                .findByUsernameIgnoreCase(username)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.UNAUTHORIZED, "Credenciais inválidas"));
         if (owner.needsPasswordSetup()) {
@@ -56,21 +56,21 @@ public class AuthService {
                     "Primeiro acesso: defina sua senha com o código de convite");
         }
         Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(owner.getEmail(), request.password()));
+                new UsernamePasswordAuthenticationToken(owner.getUsername(), request.password()));
         OwnerUserDetails principal = (OwnerUserDetails) authentication.getPrincipal();
         return issueToken(principal);
     }
 
     /**
-     * Whether the given email still needs first-access password setup.
-     * Unknown emails return {@code false} (same as "already set") to avoid leaking accounts.
+     * Whether the given username still needs first-access password setup.
+     * Unknown usernames return {@code false} (same as "already set") to avoid leaking accounts.
      */
-    public AuthStatusResponse status(String email) {
-        if (email == null || email.isBlank()) {
+    public AuthStatusResponse status(String username) {
+        if (username == null || username.isBlank()) {
             return new AuthStatusResponse(false);
         }
         boolean needs = ownerUserRepository
-                .findByEmailIgnoreCase(normalizeEmail(email))
+                .findByUsernameIgnoreCase(normalizeUsername(username))
                 .map(OwnerUser::needsPasswordSetup)
                 .orElse(false);
         return new AuthStatusResponse(needs);
@@ -78,15 +78,15 @@ public class AuthService {
 
     @Transactional
     public AuthResponse setupPassword(SetupPasswordRequest request) {
-        String email = normalizeEmail(request.email());
+        String username = normalizeUsername(request.username());
         OwnerUser owner = ownerUserRepository
-                .findByEmailIgnoreCase(email)
+                .findByUsernameIgnoreCase(username)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.UNAUTHORIZED, "Não foi possível definir a senha"));
 
         if (!owner.needsPasswordSetup()) {
             throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "Senha já definida. Faça login com e-mail e senha.");
+                    HttpStatus.CONFLICT, "Senha já definida. Faça login com usuário e senha.");
         }
 
         requireValidInviteCode(request.inviteCode());
@@ -105,9 +105,9 @@ public class AuthService {
      */
     @Transactional
     public AuthResponse resetPassword(ResetPasswordRequest request) {
-        String email = normalizeEmail(request.email());
+        String username = normalizeUsername(request.username());
         OwnerUser owner = ownerUserRepository
-                .findByEmailIgnoreCase(email)
+                .findByUsernameIgnoreCase(username)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.UNAUTHORIZED, "Não foi possível redefinir a senha"));
 
@@ -122,9 +122,9 @@ public class AuthService {
     }
 
     @Transactional
-    public void changePassword(String email, ChangePasswordRequest request) {
+    public void changePassword(String username, ChangePasswordRequest request) {
         OwnerUser owner = ownerUserRepository
-                .findByEmailIgnoreCase(normalizeEmail(email))
+                .findByUsernameIgnoreCase(normalizeUsername(username))
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.UNAUTHORIZED, "Não autenticado"));
 
@@ -169,8 +169,12 @@ public class AuthService {
         }
     }
 
-    private static String normalizeEmail(String email) {
-        return email == null ? "" : email.trim().toLowerCase();
+    /** Trim and collapse internal whitespace; case is preserved for storage / JWT. */
+    static String normalizeUsername(String username) {
+        if (username == null) {
+            return "";
+        }
+        return username.trim().replaceAll("\\s+", " ");
     }
 
     private static boolean inviteCodeMatches(String expected, String provided) {

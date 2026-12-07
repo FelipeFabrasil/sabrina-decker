@@ -136,7 +136,7 @@ Preencha **obrigatoriamente**:
 | `DOMAIN` | `agenda.seudominio.com.br` (já com DNS apontando, ou ajuste depois) |
 | `POSTGRES_PASSWORD` | senha forte só do banco do app |
 | `JWT_SECRET` | `openssl rand -hex 32` |
-| `OWNER_EMAIL` | e-mail real da dona (login) |
+| `OWNER_USERNAME` | `Sabrina Decker` (usuário de login da dona) |
 | `OWNER_INVITE_CODE` | `openssl rand -hex 16` — código do 1º acesso / “esqueci a senha” |
 | `CORS_ALLOWED_ORIGINS` | `https://agenda.seudominio.com.br` |
 | `EVOLUTION_API_KEY` | `openssl rand -hex 32` |
@@ -196,7 +196,7 @@ curl -sS https://SEU_DOMINIO/api/health
 # esperado: {"status":"ok","app":"sabrina-decker"}
 ```
 
-Site: `https://SEU_DOMINIO` → tela de login da dona. No 1º acesso: e-mail → código de convite → criar senha.
+Site: `https://SEU_DOMINIO` → tela de login da dona. No 1º acesso: usuário `Sabrina Decker` → código de convite → criar senha.
 
 ---
 
@@ -240,7 +240,7 @@ Com Evolution pareada, o job interno envia lembretes para agendamentos `SCHEDULE
 ## 8. Cutover (checklist de go-live)
 
 1. [ ] Stack Hostinger no ar: `https://SEU_DOMINIO/api/health` → ok  
-2. [ ] 1º acesso da dona: `OWNER_EMAIL` + `OWNER_INVITE_CODE` → ela cria a senha  
+2. [ ] 1º acesso da dona: `OWNER_USERNAME` (`Sabrina Decker`) + `OWNER_INVITE_CODE` → ela cria a senha  
 3. [ ] Clientes, serviços e agenda ok  
 4. [ ] WhatsApp pareado; teste de lembrete ok  
 5. [ ] Avisar Sabrina do **endereço** (favoritos / atalho no celular)  

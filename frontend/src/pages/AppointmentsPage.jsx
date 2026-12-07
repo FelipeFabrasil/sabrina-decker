@@ -96,8 +96,11 @@ export default function AppointmentsPage() {
   }, [items, weekDays, monthCells, vista])
 
   const dayLabel = isSameDay(current, today) ? 'HOJE' : weekdayShort(current)
+  const monthLabel = formatMonthYearUpper(monthStart)
   const headerTitle =
-    vista === 'mes' ? formatMonthYearUpper(current) : vista === 'semana' ? 'SEMANA' : dayLabel
+    vista === 'mes' ? monthLabel : vista === 'semana' ? 'SEMANA' : dayLabel
+  const viewingCurrentMonth =
+    monthStart.getFullYear() === today.getFullYear() && monthStart.getMonth() === today.getMonth()
 
   async function handleCancel(id) {
     if (
@@ -180,17 +183,41 @@ export default function AppointmentsPage() {
           <p className="muted">Sabrina Decker · agenda</p>
         </div>
         <div className="agenda-controls" role="toolbar" aria-label="Controles da agenda">
-          <div className="agenda-nav" role="group" aria-label="Navegação de data">
-            <Button variant="secondary" aria-label="Anterior" onClick={stepBack}>
-              ◀
-            </Button>
+          <div
+            className={`agenda-nav${vista === 'mes' ? ' is-month' : ''}`}
+            role="group"
+            aria-label={vista === 'mes' ? 'Navegação do mês' : 'Navegação de data'}
+          >
             <Button
               variant="secondary"
-              onClick={() => setDate(new Date(), vista === 'mes' ? 'mes' : 'dia')}
+              aria-label={vista === 'mes' ? 'Mês anterior' : 'Anterior'}
+              onClick={stepBack}
             >
-              Hoje
+              ◀
             </Button>
-            <Button variant="secondary" aria-label="Próximo" onClick={stepForward}>
+            {vista === 'mes' ? (
+              <div className="agenda-nav-center">
+                <p className="agenda-month-label" aria-live="polite">
+                  {monthLabel}
+                </p>
+                <Button
+                  variant={viewingCurrentMonth ? 'secondary' : 'primary'}
+                  title="Voltar para o mês atual"
+                  onClick={() => setDate(new Date(), 'mes')}
+                >
+                  Hoje
+                </Button>
+              </div>
+            ) : (
+              <Button variant="secondary" onClick={() => setDate(new Date(), 'dia')}>
+                Hoje
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              aria-label={vista === 'mes' ? 'Próximo mês' : 'Próximo'}
+              onClick={stepForward}
+            >
               ▶
             </Button>
           </div>
@@ -261,20 +288,28 @@ export default function AppointmentsPage() {
       {loading ? <SkeletonList /> : null}
 
       {!loading && !error && vista === 'mes' ? (
-        <div className="month-board animate-rise">
+        <div className="month-board animate-rise" key={toInputDate(monthStart)}>
           <div className="month-dow">
             {['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB', 'DOM'].map((d) => (
               <span key={d}>{d}</span>
             ))}
           </div>
-          <div className="month-grid" role="grid" aria-label="Calendário do mês">
+          <div
+            className="month-grid"
+            role="grid"
+            aria-label={`Calendário de ${monthLabel.toLowerCase()}`}
+          >
             {monthCells.map((cell, i) => {
               const key = toInputDate(cell)
               const inMonth = cell.getMonth() === monthStart.getMonth()
               const selected = isSameDay(cell, current)
               const isToday = isSameDay(cell, today)
               const dayAppts = items
-                .filter((a) => overlapsDay(parseLocal(a.startsAt), parseLocal(a.endsAt), cell))
+                .filter(
+                  (a) =>
+                    inMonth &&
+                    overlapsDay(parseLocal(a.startsAt), parseLocal(a.endsAt), cell),
+                )
                 .sort((a, b) => parseLocal(a.startsAt) - parseLocal(b.startsAt))
               return (
                 <div

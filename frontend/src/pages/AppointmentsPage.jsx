@@ -104,12 +104,18 @@ export default function AppointmentsPage() {
     vista === 'mes' ? formatMonthYearUpper(current) : vista === 'semana' ? 'SEMANA' : dayLabel
 
   async function handleCancel(id) {
-    if (!window.confirm('Cancelar este agendamento?')) return
+    if (
+      !window.confirm(
+        'Excluir este agendamento? Ele será cancelado e sairá da agenda ativa.',
+      )
+    ) {
+      return
+    }
     setError('')
     setInfo('')
     try {
       await api.cancelAppointment(id)
-      setInfo('Agendamento cancelado.')
+      setInfo('Agendamento excluído.')
       await load()
     } catch (err) {
       setError(err.message)
@@ -340,7 +346,7 @@ export default function AppointmentsPage() {
                               Enviar lembrete
                             </Button>
                             <Button variant="danger" onClick={() => handleCancel(item.id)}>
-                              Cancelar
+                              Excluir
                             </Button>
                           </>
                         ) : null}

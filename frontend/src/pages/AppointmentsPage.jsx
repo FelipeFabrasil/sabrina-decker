@@ -179,34 +179,44 @@ export default function AppointmentsPage() {
           <h1 className="font-display">{headerTitle}</h1>
           <p className="muted">Sabrina Decker · agenda</p>
         </div>
-        <div className="page-actions">
-          <Button variant="secondary" aria-label="Anterior" onClick={stepBack}>
-            ◀
-          </Button>
-          <Button variant="secondary" onClick={() => setDate(new Date(), vista === 'mes' ? 'mes' : 'dia')}>
-            Hoje
-          </Button>
-          <Button variant="secondary" aria-label="Próximo" onClick={stepForward}>
-            ▶
-          </Button>
-          <Button
-            variant={vista === 'dia' ? 'primary' : 'secondary'}
-            onClick={() => setDate(current, 'dia')}
-          >
-            Dia
-          </Button>
-          <Button
-            variant={vista === 'semana' ? 'primary' : 'secondary'}
-            onClick={() => setDate(current, 'semana')}
-          >
-            Semana
-          </Button>
-          <Button
-            variant={vista === 'mes' ? 'primary' : 'secondary'}
-            onClick={() => setDate(current, 'mes')}
-          >
-            Mês
-          </Button>
+        <div className="agenda-controls" role="toolbar" aria-label="Controles da agenda">
+          <div className="agenda-nav" role="group" aria-label="Navegação de data">
+            <Button variant="secondary" aria-label="Anterior" onClick={stepBack}>
+              ◀
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => setDate(new Date(), vista === 'mes' ? 'mes' : 'dia')}
+            >
+              Hoje
+            </Button>
+            <Button variant="secondary" aria-label="Próximo" onClick={stepForward}>
+              ▶
+            </Button>
+          </div>
+          <div className="agenda-vista" role="group" aria-label="Vista da agenda">
+            <Button
+              variant={vista === 'dia' ? 'primary' : 'secondary'}
+              aria-pressed={vista === 'dia'}
+              onClick={() => setDate(current, 'dia')}
+            >
+              Dia
+            </Button>
+            <Button
+              variant={vista === 'semana' ? 'primary' : 'secondary'}
+              aria-pressed={vista === 'semana'}
+              onClick={() => setDate(current, 'semana')}
+            >
+              Semana
+            </Button>
+            <Button
+              variant={vista === 'mes' ? 'primary' : 'secondary'}
+              aria-pressed={vista === 'mes'}
+              onClick={() => setDate(current, 'mes')}
+            >
+              Mês
+            </Button>
+          </div>
         </div>
       </header>
 

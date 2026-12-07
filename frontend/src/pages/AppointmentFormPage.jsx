@@ -375,8 +375,13 @@ export default function AppointmentFormPage() {
         )
       } else if (result.sent) {
         setInfo('Agenda enviada no WhatsApp.')
+      } else if (result.mode === 'disconnected') {
+        setError(
+          result.detail ||
+            'WhatsApp desconectado. Abra Conta → Conectar WhatsApp e escaneie o QR.',
+        )
       } else {
-        setInfo(`Envio não concluído: ${result.detail || 'tente copiar a mensagem'}.`)
+        setError(`Envio não concluído: ${result.detail || 'tente copiar a mensagem'}.`)
       }
     } catch (err) {
       setError(err.message || 'Falha ao enviar agenda no WhatsApp')
@@ -406,14 +411,19 @@ export default function AppointmentFormPage() {
     setInfo('')
     try {
       const result = await api.sendReminder(id)
-      setInfo(
-        result.mode === 'stub'
-          ? `Stub OK: ${result.detail}`
-          : result.sent
-            ? `Lembrete enviado (${result.mode}).`
-            : `Falha no envio: ${result.detail}`,
-      )
-      if (result.sent) {
+      if (result.mode === 'stub') {
+        setInfo(`Stub OK: ${result.detail}`)
+      } else if (result.sent) {
+        setInfo(`Lembrete enviado (${result.mode}).`)
+      } else if (result.mode === 'disconnected') {
+        setError(
+          result.detail ||
+            'WhatsApp desconectado. Abra Conta → Conectar WhatsApp e escaneie o QR.',
+        )
+      } else {
+        setError(`Falha no envio: ${result.detail || 'tente de novo'}`)
+      }
+      if (result.sent || result.mode === 'stub') {
         setReminderSentAt(new Date().toISOString())
       }
     } catch (err) {

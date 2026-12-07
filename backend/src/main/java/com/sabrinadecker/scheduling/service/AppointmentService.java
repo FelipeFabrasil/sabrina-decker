@@ -280,6 +280,7 @@ public class AppointmentService {
         String message = buildReminderMessage(appointment);
         EvolutionWhatsAppClient.SendResult result =
                 whatsAppClient.sendText(appointment.getClient().getPhone(), message);
+        assertWhatsAppAccepted(result);
 
         boolean accepted = result.sent() || "stub".equals(result.mode());
         if (accepted) {
@@ -295,10 +296,25 @@ public class AppointmentService {
             Client client, List<AppointmentResponse> appointments) {
         String message = buildBatchConfirmationMessage(client.getName(), appointments);
         EvolutionWhatsAppClient.SendResult result = whatsAppClient.sendText(client.getPhone(), message);
+        assertWhatsAppAccepted(result);
         boolean accepted = result.sent() || "stub".equals(result.mode());
         List<Long> ids = appointments.stream().map(AppointmentResponse::id).toList();
         return new BatchConfirmationResponse(
                 accepted, result.mode(), message, result.detail(), ids);
+    }
+
+    /**
+     * Manual agenda / reminder calls should fail loudly when WhatsApp is offline so the UI can
+     * point the owner to Conta → Conectar WhatsApp. Automatic jobs catch this per appointment.
+     */
+    private static void assertWhatsAppAccepted(EvolutionWhatsAppClient.SendResult result) {
+        if ("disconnected".equals(result.mode())) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    result.detail() != null
+                            ? result.detail()
+                            : EvolutionWhatsAppClient.DISCONNECTED_DETAIL);
+        }
     }
 
     private List<PreparedSlot> prepareBatchSlots(List<BatchAppointmentSlotRequest> slots) {

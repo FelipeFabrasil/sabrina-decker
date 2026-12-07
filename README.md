@@ -128,10 +128,14 @@ Painel em `http://localhost:5173` (proxy `/api` → `:8080` no Vite).
 | POST | `/api/appointments/check-conflict` | JWT | Pré-checagem de conflito (duração do serviço → intervalo) |
 | POST | `/api/appointments/{id}/cancel` | JWT | Cancelar |
 | POST | `/api/appointments/{id}/send-reminder` | JWT | Lembrete WhatsApp (manual; automático 24h antes via scheduler) |
+| GET | `/api/whatsapp/status` | JWT | Status da instância Evolution (`conectado` / `desconectado`) |
+| GET | `/api/whatsapp/qr` | JWT | QR / pairing (proxy; API key só no servidor) |
+| POST | `/api/whatsapp/disconnect` | JWT | Desconecta a instância `EVOLUTION_INSTANCE` |
+| POST | `/api/whatsapp/reconnect` | JWT | Logout + novo QR da mesma instância |
 
 Agenda admin: vistas **dia / semana / mês**, criar e editar/mover pelo calendário. O fluxo **Marcar horários** é colaborativo: calendário + lista clara de dias/horários escolhidos; depois de salvar, o próximo passo óbvio é **enviar a agenda no WhatsApp** (Evolution ou copiar / abrir no WhatsApp se estiver em stub). Conflitos de horário sobrepostos são bloqueados no backend e avisados no formulário.
 
-Com `EVOLUTION_ENABLED=false` (padrão), confirmação de lote e send-reminder **registram stub no log** — útil para testar o fluxo sem Evolution. Lembretes automáticos (~24h antes) continuam ativos em paralelo. O job automático usa a mesma regra: varre agendamentos `SCHEDULED` com `reminderSentAt` nulo cujo início está dentro de `REMINDER_HOURS_BEFORE`, envia (ou stub) e grava `reminderSentAt` para não duplicar. Reagendar limpa `reminderSentAt` para permitir novo lembrete.
+Com `EVOLUTION_ENABLED=false` (padrão), confirmação de lote e send-reminder **registram stub no log** — útil para testar o fluxo sem Evolution. Com Evolution ligada, a dona pareia em **WhatsApp** / **Conta → Conectar WhatsApp**. Envio de agenda e lembretes usam a instância conectada; se estiver desconectada, a API devolve erro claro (HTTP 503) e a UI avisa. Lembretes automáticos (~24h antes) varrem `SCHEDULED` com `reminderSentAt` nulo na janela `REMINDER_HOURS_BEFORE`, enviam (ou stub) e gravam `reminderSentAt` só em sucesso. Reagendar limpa `reminderSentAt`.
 
 ## Postgres
 

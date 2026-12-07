@@ -8,6 +8,7 @@ import ClientsPage from './pages/ClientsPage'
 import HomePage from './pages/HomePage'
 import LoginPage from './pages/LoginPage'
 import ServicesPage from './pages/ServicesPage'
+import WhatsAppConnectPage from './pages/WhatsAppConnectPage'
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated } = useAuth()
@@ -37,6 +38,7 @@ export default function App() {
         <Route path="clientes" element={<ClientsPage />} />
         <Route path="servicos" element={<ServicesPage />} />
         <Route path="conta" element={<AccountPage />} />
+        <Route path="whatsapp" element={<WhatsAppConnectPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

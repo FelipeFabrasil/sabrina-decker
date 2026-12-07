@@ -17,6 +17,9 @@ export default function AdminLayout() {
           </Link>
           <div className="header-actions">
             <span className="header-user">{user?.name || 'Dona'}</span>
+            <Link to="/whatsapp" className="btn btn-ghost">
+              WhatsApp
+            </Link>
             <Link to="/conta" className="btn btn-ghost">
               Conta
             </Link>

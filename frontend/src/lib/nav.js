@@ -15,4 +15,9 @@ export const mainNav = [
     label: 'Serviços',
     description: 'Catálogo, duração e preço',
   },
+  {
+    href: '/whatsapp',
+    label: 'WhatsApp',
+    description: 'Conectar número e ver status',
+  },
 ]

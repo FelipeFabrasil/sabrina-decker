@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { PasswordField } from '../components/PasswordField'
 import { Alert, Button, PageHeader } from '../components/ui'
 import { useAuth } from '../AuthContext'
@@ -44,6 +45,18 @@ export default function AccountPage() {
         title="Conta"
         subtitle="Altere a senha enquanto estiver logada. Se esquecer, use o código de convite na tela de login."
       />
+
+      <div className="account-whatsapp-card card">
+        <div>
+          <h2 className="font-display account-whatsapp-title">WhatsApp</h2>
+          <p className="muted">
+            Conecte o número da Sabrina para enviar a agenda e os lembretes automáticos de 24h.
+          </p>
+        </div>
+        <Link to="/whatsapp" className="btn btn-primary">
+          Conectar WhatsApp
+        </Link>
+      </div>
 
       <form onSubmit={onSubmit} className="account-form card">
         <PasswordField

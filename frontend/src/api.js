@@ -130,4 +130,10 @@ export const api = {
     request(`/api/appointments/${id}`, { method: 'DELETE' }),
   sendReminder: (id) =>
     request(`/api/appointments/${id}/send-reminder`, { method: 'POST' }),
+  whatsappStatus: () => request('/api/whatsapp/status'),
+  whatsappQr: () => request('/api/whatsapp/qr'),
+  whatsappDisconnect: () =>
+    request('/api/whatsapp/disconnect', { method: 'POST' }),
+  whatsappReconnect: () =>
+    request('/api/whatsapp/reconnect', { method: 'POST' }),
 }

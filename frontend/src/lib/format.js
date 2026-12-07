@@ -81,6 +81,39 @@ export function formatMoney(value) {
   return Number(value).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 }
 
+/** Plain-text price list for WhatsApp / clipboard paste. */
+export function formatPriceCatalogText(services) {
+  const active = (services || [])
+    .filter((s) => s.active)
+    .slice()
+    .sort((a, b) => String(a.name).localeCompare(String(b.name), 'pt-BR'))
+  const lines = [
+    'Sabrina Decker',
+    'Tabela de Valores',
+    '',
+    'Cada detalhe, uma extensão da sua beleza.',
+    '',
+  ]
+
+  if (active.length === 0) {
+    lines.push('Nenhum serviço ativo no momento.')
+  } else {
+    for (const service of active) {
+      const price =
+        service.price == null || service.price === ''
+          ? 'Sob consulta'
+          : Number(service.price).toLocaleString('pt-BR', {
+              style: 'currency',
+              currency: 'BRL',
+            })
+      lines.push(`${service.name} — ${price}`)
+    }
+  }
+
+  lines.push('', 'Obrigada pela confiança!')
+  return lines.join('\n')
+}
+
 export function startOfWeek(d) {
   const result = new Date(d)
   const day = result.getDay()

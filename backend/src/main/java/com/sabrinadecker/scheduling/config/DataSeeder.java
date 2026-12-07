@@ -31,7 +31,11 @@ public class DataSeeder implements CommandLineRunner {
     private final ServiceOfferingRepository serviceOfferingRepository;
     private final PasswordEncoder passwordEncoder;
 
-    @Value("${app.owner.email}")
+    @Value("${app.owner.username}")
+    private String ownerUsername;
+
+    /** Legacy lookup only — used to find rows created before username login. */
+    @Value("${app.owner.email:}")
     private String ownerEmail;
 
     /** Legacy bootstrap only — first access uses invite code, not this password. */
@@ -57,16 +61,36 @@ public class DataSeeder implements CommandLineRunner {
     }
 
     /**
-     * Sabrina — login by email; first access uses {@code OWNER_INVITE_CODE}.
-     * Existing rows that still have the legacy seed password are moved to invite setup.
+     * Sabrina — login by username ({@code OWNER_USERNAME}); first access uses
+     * {@code OWNER_INVITE_CODE}. Existing rows that still have the legacy seed password are moved
+     * to invite setup. Rows that only have a legacy e-mail get the username filled in.
      */
     private void seedOwner() {
-        String email = ownerEmail == null ? "" : ownerEmail.trim();
-        Optional<OwnerUser> existing = ownerUserRepository.findByEmailIgnoreCase(email);
+        String username = normalizeUsername(ownerUsername);
+        if (username.isBlank()) {
+            throw new IllegalStateException("OWNER_USERNAME (app.owner.username) must be set");
+        }
+
+        Optional<OwnerUser> existing = ownerUserRepository.findByUsernameIgnoreCase(username);
+        if (existing.isEmpty() && ownerEmail != null && !ownerEmail.isBlank()) {
+            existing = ownerUserRepository.findByEmailIgnoreCase(ownerEmail.trim());
+        }
+        // Volumes with a single legacy owner row (email login, no username yet).
+        if (existing.isEmpty()) {
+            List<OwnerUser> all = ownerUserRepository.findAll();
+            if (all.size() == 1 && (all.get(0).getUsername() == null || all.get(0).getUsername().isBlank())) {
+                existing = Optional.of(all.get(0));
+            }
+        }
 
         if (existing.isPresent()) {
             OwnerUser owner = existing.get();
             boolean changed = false;
+            if (owner.getUsername() == null || !username.equalsIgnoreCase(owner.getUsername())) {
+                owner.setUsername(username);
+                changed = true;
+                log.info("Owner username set to: {}", username);
+            }
             if (ownerName != null && !ownerName.equals(owner.getName())) {
                 owner.setName(ownerName);
                 changed = true;
@@ -82,7 +106,7 @@ public class DataSeeder implements CommandLineRunner {
                 changed = true;
                 log.info(
                         "Seed password removed; {} must create a password with OWNER_INVITE_CODE",
-                        email);
+                        username);
             }
             if (changed) {
                 ownerUserRepository.save(owner);
@@ -91,12 +115,23 @@ public class DataSeeder implements CommandLineRunner {
         }
 
         OwnerUser owner = new OwnerUser();
-        owner.setEmail(email);
+        owner.setUsername(username);
+        if (ownerEmail != null && !ownerEmail.isBlank()) {
+            owner.setEmail(ownerEmail.trim());
+        }
         owner.setName(ownerName);
         owner.setPasswordHash(null);
         owner.setMustChangePassword(true);
         ownerUserRepository.save(owner);
-        log.info("Owner account seeded without password (first access with invite): {}", email);
+        log.info(
+                "Owner account seeded without password (first access with invite): {}", username);
+    }
+
+    private static String normalizeUsername(String username) {
+        if (username == null) {
+            return "";
+        }
+        return username.trim().replaceAll("\\s+", " ");
     }
 
     private void seedServices() {

@@ -25,6 +25,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Transactional
 class AuthServiceTest {
 
+    private static final String OWNER_USERNAME = "Test Owner";
+
     @Autowired
     private AuthService authService;
 
@@ -34,7 +36,7 @@ class AuthServiceTest {
     @BeforeEach
     void ensureOwnerNeedsSetup() {
         OwnerUser owner = ownerUserRepository
-                .findByEmailIgnoreCase("owner@test.local")
+                .findByUsernameIgnoreCase(OWNER_USERNAME)
                 .orElseThrow();
         owner.setPasswordHash(null);
         owner.setMustChangePassword(true);
@@ -43,32 +45,32 @@ class AuthServiceTest {
 
     @Test
     void statusReportsNeedsSetupForSeededOwner() {
-        AuthStatusResponse status = authService.status("owner@test.local");
+        AuthStatusResponse status = authService.status(OWNER_USERNAME);
         assertThat(status.needsPasswordSetup()).isTrue();
     }
 
     @Test
-    void statusHidesUnknownEmails() {
-        assertThat(authService.status("nobody@example.com").needsPasswordSetup()).isFalse();
+    void statusHidesUnknownUsernames() {
+        assertThat(authService.status("Nobody Else").needsPasswordSetup()).isFalse();
     }
 
     @Test
     void setupPasswordWithInviteIssuesToken() {
         AuthResponse response = authService.setupPassword(
-                new SetupPasswordRequest("owner@test.local", "test-invite-code", "minhasenha1"));
+                new SetupPasswordRequest(OWNER_USERNAME, "test-invite-code", "minhasenha1"));
 
         assertThat(response.token()).isNotBlank();
-        assertThat(response.email()).isEqualToIgnoringCase("owner@test.local");
-        assertThat(authService.status("owner@test.local").needsPasswordSetup()).isFalse();
+        assertThat(response.username()).isEqualToIgnoringCase(OWNER_USERNAME);
+        assertThat(authService.status(OWNER_USERNAME).needsPasswordSetup()).isFalse();
 
-        AuthResponse login = authService.login(new LoginRequest("owner@test.local", "minhasenha1"));
+        AuthResponse login = authService.login(new LoginRequest(OWNER_USERNAME, "minhasenha1"));
         assertThat(login.token()).isNotBlank();
     }
 
     @Test
     void setupPasswordRejectsBadInvite() {
         assertThatThrownBy(() -> authService.setupPassword(
-                        new SetupPasswordRequest("owner@test.local", "wrong-code", "minhasenha1")))
+                        new SetupPasswordRequest(OWNER_USERNAME, "wrong-code", "minhasenha1")))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode())
                         .isEqualTo(HttpStatus.UNAUTHORIZED));
@@ -76,7 +78,7 @@ class AuthServiceTest {
 
     @Test
     void loginBlockedUntilPasswordSetup() {
-        assertThatThrownBy(() -> authService.login(new LoginRequest("owner@test.local", "anything")))
+        assertThatThrownBy(() -> authService.login(new LoginRequest(OWNER_USERNAME, "anything")))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(ex -> {
                     ResponseStatusException rse = (ResponseStatusException) ex;
@@ -88,29 +90,29 @@ class AuthServiceTest {
     @Test
     void resetPasswordWithInviteWorksAfterSetup() {
         authService.setupPassword(
-                new SetupPasswordRequest("owner@test.local", "test-invite-code", "minhasenha1"));
+                new SetupPasswordRequest(OWNER_USERNAME, "test-invite-code", "minhasenha1"));
 
         AuthResponse reset = authService.resetPassword(
-                new ResetPasswordRequest("owner@test.local", "test-invite-code", "novasenha99"));
+                new ResetPasswordRequest(OWNER_USERNAME, "test-invite-code", "novasenha99"));
 
         assertThat(reset.token()).isNotBlank();
-        AuthResponse login = authService.login(new LoginRequest("owner@test.local", "novasenha99"));
+        AuthResponse login = authService.login(new LoginRequest(OWNER_USERNAME, "novasenha99"));
         assertThat(login.token()).isNotBlank();
     }
 
     @Test
     void changePasswordRequiresCurrentPassword() {
         authService.setupPassword(
-                new SetupPasswordRequest("owner@test.local", "test-invite-code", "minhasenha1"));
+                new SetupPasswordRequest(OWNER_USERNAME, "test-invite-code", "minhasenha1"));
 
         authService.changePassword(
-                "owner@test.local", new ChangePasswordRequest("minhasenha1", "outrasenha2"));
+                OWNER_USERNAME, new ChangePasswordRequest("minhasenha1", "outrasenha2"));
 
-        AuthResponse login = authService.login(new LoginRequest("owner@test.local", "outrasenha2"));
+        AuthResponse login = authService.login(new LoginRequest(OWNER_USERNAME, "outrasenha2"));
         assertThat(login.token()).isNotBlank();
 
         assertThatThrownBy(() -> authService.changePassword(
-                        "owner@test.local", new ChangePasswordRequest("errada", "maisumasenha")))
+                        OWNER_USERNAME, new ChangePasswordRequest("errada", "maisumasenha")))
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode())
                         .isEqualTo(HttpStatus.UNAUTHORIZED));

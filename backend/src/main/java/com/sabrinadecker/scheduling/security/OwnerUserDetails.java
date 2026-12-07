@@ -34,7 +34,7 @@ public class OwnerUserDetails implements UserDetails {
 
     @Override
     public String getUsername() {
-        return owner.getEmail();
+        return owner.getUsername();
     }
 
     @Override

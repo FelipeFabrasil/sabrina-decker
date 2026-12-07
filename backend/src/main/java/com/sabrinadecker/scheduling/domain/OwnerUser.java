@@ -16,7 +16,19 @@ public class OwnerUser {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true, length = 180)
+    /**
+     * Login username (e.g. "Sabrina Decker"). Unique ignore-case via repository lookup.
+     * Nullable in the schema so {@code ddl-auto: update} can add the column on existing volumes;
+     * the seeder always fills it.
+     */
+    @Column(unique = true, length = 120)
+    private String username;
+
+    /**
+     * Legacy contact/login field. Kept nullable for volumes that still have an e-mail row
+     * while auth moves to {@link #username}.
+     */
+    @Column(unique = true, length = 180)
     private String email;
 
     /** Null until the owner sets a password via invite code (first access). */
@@ -38,6 +50,14 @@ public class OwnerUser {
 
     public Long getId() {
         return id;
+    }
+
+    public String getUsername() {
+        return username;
+    }
+
+    public void setUsername(String username) {
+        this.username = username;
     }
 
     public String getEmail() {

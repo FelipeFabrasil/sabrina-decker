@@ -22,11 +22,11 @@ public class JwtService {
         this.expirationMs = expirationMs;
     }
 
-    public String generateToken(String email, Long userId) {
+    public String generateToken(String username, Long userId) {
         Date now = new Date();
         Date expiry = new Date(now.getTime() + expirationMs);
         return Jwts.builder()
-                .subject(email)
+                .subject(username)
                 .claim("uid", userId)
                 .claim("role", "OWNER")
                 .issuedAt(now)
@@ -43,7 +43,7 @@ public class JwtService {
                 .getPayload();
     }
 
-    public String extractEmail(String token) {
+    public String extractUsername(String token) {
         return parse(token).getSubject();
     }
 }

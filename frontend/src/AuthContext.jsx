@@ -7,10 +7,10 @@ function persistSession(result, setToken, setUser) {
   localStorage.setItem('sd_token', result.token)
   localStorage.setItem(
     'sd_user',
-    JSON.stringify({ email: result.email, name: result.name }),
+    JSON.stringify({ username: result.username, name: result.name }),
   )
   setToken(result.token)
-  setUser({ email: result.email, name: result.name })
+  setUser({ username: result.username, name: result.name })
   return result
 }
 
@@ -26,20 +26,20 @@ export function AuthProvider({ children }) {
       token,
       user,
       isAuthenticated: Boolean(token),
-      async checkPasswordStatus(email) {
-        const result = await api.authStatus(email)
+      async checkPasswordStatus(username) {
+        const result = await api.authStatus(username)
         return Boolean(result?.needsPasswordSetup)
       },
-      async login(email, password) {
-        const result = await api.login(email, password)
+      async login(username, password) {
+        const result = await api.login(username, password)
         return persistSession(result, setToken, setUser)
       },
-      async setupPassword(email, inviteCode, password) {
-        const result = await api.setupPassword(email, inviteCode, password)
+      async setupPassword(username, inviteCode, password) {
+        const result = await api.setupPassword(username, inviteCode, password)
         return persistSession(result, setToken, setUser)
       },
-      async resetPassword(email, inviteCode, password) {
-        const result = await api.resetPassword(email, inviteCode, password)
+      async resetPassword(username, inviteCode, password) {
+        const result = await api.resetPassword(username, inviteCode, password)
         return persistSession(result, setToken, setUser)
       },
       async changePassword(currentPassword, newPassword) {

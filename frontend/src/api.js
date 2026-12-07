@@ -69,22 +69,22 @@ async function downloadBlob(path, fallbackFilename) {
 }
 
 export const api = {
-  login: (email, password) =>
+  login: (username, password) =>
     request('/api/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ username, password }),
     }),
-  authStatus: (email) =>
-    request(`/api/auth/status?email=${encodeURIComponent(email)}`),
-  setupPassword: (email, inviteCode, password) =>
+  authStatus: (username) =>
+    request(`/api/auth/status?username=${encodeURIComponent(username)}`),
+  setupPassword: (username, inviteCode, password) =>
     request('/api/auth/setup-password', {
       method: 'POST',
-      body: JSON.stringify({ email, inviteCode, password }),
+      body: JSON.stringify({ username, inviteCode, password }),
     }),
-  resetPassword: (email, inviteCode, password) =>
+  resetPassword: (username, inviteCode, password) =>
     request('/api/auth/reset-password', {
       method: 'POST',
-      body: JSON.stringify({ email, inviteCode, password }),
+      body: JSON.stringify({ username, inviteCode, password }),
     }),
   changePassword: (currentPassword, newPassword) =>
     request('/api/auth/change-password', {

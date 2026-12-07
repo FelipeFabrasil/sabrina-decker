@@ -5,12 +5,12 @@ import { PasswordField } from '../components/PasswordField'
 import { Alert, Button, Field } from '../components/ui'
 import { useAuth } from '../AuthContext'
 
-const DEFAULT_EMAIL = 'sabrina@decker.local'
+const DEFAULT_USERNAME = 'Sabrina Decker'
 
 export default function LoginPage() {
   const { isAuthenticated, login, setupPassword, resetPassword, checkPasswordStatus } = useAuth()
-  const [step, setStep] = useState('email') // email | login | setup | reset
-  const [email, setEmail] = useState(DEFAULT_EMAIL)
+  const [step, setStep] = useState('username') // username | login | setup | reset
+  const [username, setUsername] = useState(DEFAULT_USERNAME)
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [inviteCode, setInviteCode] = useState('')
@@ -27,22 +27,22 @@ export default function LoginPage() {
     setInviteCode('')
   }
 
-  function backToEmail() {
-    setStep('email')
+  function backToUsername() {
+    setStep('username')
     clearSecrets()
     setError('')
   }
 
-  async function onContinueEmail(event) {
+  async function onContinueUsername(event) {
     event.preventDefault()
     setError('')
     setLoading(true)
     try {
-      const needsSetup = await checkPasswordStatus(email)
+      const needsSetup = await checkPasswordStatus(username)
       clearSecrets()
       setStep(needsSetup ? 'setup' : 'login')
     } catch (err) {
-      setError(err.message || 'Não foi possível verificar o e-mail')
+      setError(err.message || 'Não foi possível verificar o usuário')
     } finally {
       setLoading(false)
     }
@@ -53,7 +53,7 @@ export default function LoginPage() {
     setError('')
     setLoading(true)
     try {
-      await login(email, password)
+      await login(username, password)
     } catch (err) {
       setError(err.message || 'Credenciais inválidas')
     } finally {
@@ -74,7 +74,7 @@ export default function LoginPage() {
     }
     setLoading(true)
     try {
-      await setupPassword(email, inviteCode, password)
+      await setupPassword(username, inviteCode, password)
     } catch (err) {
       setError(err.message || 'Não foi possível criar a senha')
     } finally {
@@ -95,7 +95,7 @@ export default function LoginPage() {
     }
     setLoading(true)
     try {
-      await resetPassword(email, inviteCode, password)
+      await resetPassword(username, inviteCode, password)
     } catch (err) {
       setError(err.message || 'Não foi possível redefinir a senha')
     } finally {
@@ -119,14 +119,14 @@ export default function LoginPage() {
           <p className="login-sub">{subtitle}</p>
         </div>
 
-        {step === 'email' ? (
-          <form onSubmit={onContinueEmail} className="login-form">
-            <Field label="E-mail">
+        {step === 'username' ? (
+          <form onSubmit={onContinueUsername} className="login-form">
+            <Field label="Usuário">
               <input
                 className="input"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
                 required
                 autoComplete="username"
                 autoFocus
@@ -141,8 +141,8 @@ export default function LoginPage() {
 
         {step === 'login' ? (
           <form onSubmit={onLogin} className="login-form">
-            <Field label="E-mail">
-              <input className="input" type="email" value={email} readOnly autoComplete="username" />
+            <Field label="Usuário">
+              <input className="input" type="text" value={username} readOnly autoComplete="username" />
             </Field>
             <PasswordField
               label="Senha"
@@ -166,8 +166,8 @@ export default function LoginPage() {
             >
               Esqueci minha senha
             </button>
-            <button type="button" className="login-link muted" onClick={backToEmail}>
-              Trocar e-mail
+            <button type="button" className="login-link muted" onClick={backToUsername}>
+              Trocar usuário
             </button>
           </form>
         ) : null}
@@ -177,8 +177,8 @@ export default function LoginPage() {
             <p className="login-hint">
               Primeiro acesso: use o código de convite e escolha a senha que quiser.
             </p>
-            <Field label="E-mail">
-              <input className="input" type="email" value={email} readOnly autoComplete="username" />
+            <Field label="Usuário">
+              <input className="input" type="text" value={username} readOnly autoComplete="username" />
             </Field>
             <Field label="Código de convite">
               <input
@@ -210,8 +210,8 @@ export default function LoginPage() {
             <Button type="submit" className="btn-primary" disabled={loading} style={{ width: '100%' }}>
               {loading ? 'Salvando…' : 'Criar senha e entrar'}
             </Button>
-            <button type="button" className="login-link muted" onClick={backToEmail}>
-              Trocar e-mail
+            <button type="button" className="login-link muted" onClick={backToUsername}>
+              Trocar usuário
             </button>
           </form>
         ) : null}
@@ -221,8 +221,8 @@ export default function LoginPage() {
             <p className="login-hint">
               Use o mesmo código de convite do primeiro acesso para criar uma nova senha.
             </p>
-            <Field label="E-mail">
-              <input className="input" type="email" value={email} readOnly autoComplete="username" />
+            <Field label="Usuário">
+              <input className="input" type="text" value={username} readOnly autoComplete="username" />
             </Field>
             <Field label="Código de convite">
               <input

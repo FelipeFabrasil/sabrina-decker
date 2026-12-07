@@ -35,8 +35,8 @@ public class AuthController {
     }
 
     @GetMapping("/status")
-    public AuthStatusResponse status(@RequestParam String email) {
-        return authService.status(email);
+    public AuthStatusResponse status(@RequestParam String username) {
+        return authService.status(username);
     }
 
     @PostMapping("/setup-password")

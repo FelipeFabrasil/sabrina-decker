@@ -47,7 +47,7 @@ Primeiro acesso (seed sem senha fixa):
 
 | Campo | Valor |
 |-------|-------|
-| E-mail | `sabrina@decker.local` |
+| Usuário | `Sabrina Decker` (`OWNER_USERNAME`) |
 | Código de convite | `sabrina-primeira-senha` (`OWNER_INVITE_CODE`) |
 
 No primeiro login a dona cria a senha que quiser. Se esquecer depois: **Esqueci minha senha** na tela de login (mesmo código) ou **Conta → Alterar senha** quando logada.
@@ -83,9 +83,10 @@ Painel em `http://localhost:5173` (proxy `/api` → `:8080` no Vite).
 | Variável | Descrição | Default |
 |----------|-----------|---------|
 | `SERVER_PORT` | Porta HTTP | `8080` |
-| `OWNER_EMAIL` | E-mail da dona (seed) | `sabrina@decker.local` |
+| `OWNER_USERNAME` | Usuário de login da dona (seed) | `Sabrina Decker` |
 | `OWNER_INVITE_CODE` | Código do 1º acesso / redefinição | `sabrina-primeira-senha` |
 | `OWNER_NAME` | Nome exibido | `Sabrina Decker` |
+| `OWNER_EMAIL` | Legado (só achar contas antigas sem username) | vazio |
 | `OWNER_PASSWORD` | Legado (só migra senha seed antiga) | `sabrina123` (dev) |
 | `JWT_SECRET` | Segredo HMAC JWT (≥32 chars) | valor de exemplo |
 | `JWT_EXPIRATION_MS` | Validade do token | `86400000` |
@@ -113,7 +114,7 @@ Painel em `http://localhost:5173` (proxy `/api` → `:8080` no Vite).
 | Método | Path | Auth | Descrição |
 |--------|------|------|-----------|
 | POST | `/api/auth/login` | não | Login da dona → JWT |
-| GET | `/api/auth/status` | não | Se o e-mail ainda precisa criar senha |
+| GET | `/api/auth/status` | não | Se o usuário ainda precisa criar senha |
 | POST | `/api/auth/setup-password` | não | 1º acesso com `OWNER_INVITE_CODE` → JWT |
 | POST | `/api/auth/reset-password` | não | Esqueci a senha com o mesmo código → JWT |
 | POST | `/api/auth/change-password` | JWT | Troca senha (senha atual + nova) |

@@ -213,9 +213,13 @@ A dona pareia pelo app (**Conta → Conectar WhatsApp** ou menu **WhatsApp**). O
 | `EVOLUTION_API_KEY` | mesma chave do Evolution (sem colar no frontend) |
 | `EVOLUTION_BASE_URL` | **prefira** o Evolution deste compose: `http://evolution-api:8081` (não mexe na Carol) |
 | `EVOLUTION_SERVER_URL` | alinhada ao `SERVER_URL` do container Evolution |
-| `CONFIG_SESSION_PHONE_VERSION` | versão atual do WhatsApp Web (ex. `2.3000.1037170828`). Velha → `pairingCode` null |
+| `CONFIG_SESSION_PHONE_CLIENT` | `Chrome` (igual Carol; oficial na v2.3.x) |
+| `CONFIG_SESSION_PHONE_NAME` | `Chrome` |
+| `CONFIG_SESSION_PHONE_VERSION` | ex. `2.3000.1037170828` (Carol ainda define; na 2.3.1+ pode ser ignorada — confira com `docker exec sabrina-evolution-api env \| grep PHONE`) |
 
-**Risco Carol:** se `EVOLUTION_BASE_URL` apontar para uma Evolution **compartilhada** (host `:8080` com `estetica-deichmann`), **não** reinicie/atualize esse host sem combinar — pode derrubar o WhatsApp da Carol. Use o stack Evolution embutido neste `docker-compose.prod.yml` (`sabrina-evolution-api` + volumes próprios).
+Imagem Evolution neste compose: `evoapicloud/evolution-api:v2.3.8` (dedicada). No boot o Prisma aplica migrações no Postgres interno (`evolution_postgres_data`); backup opcional antes do upgrade 2.2.3 → 2.3.8. Recrie o container com `--force-recreate` para as envs `PHONE_*` entrarem de fato.
+
+**Risco Carol:** este compose **não** altera a Evolution da Carol. Se `EVOLUTION_BASE_URL` apontar para um host compartilhado com `estetica-deichmann`, **não** reinicie/atualize esse host sem combinar.
 
 ### 7.2 No app (recomendado)
 

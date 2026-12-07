@@ -291,15 +291,21 @@ a {
 .page-header {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 28px;
 }
 
+.page-header-copy {
+  min-width: 0;
+  flex: 1 1 12rem;
+}
+
 .page-header h1 {
   margin: 0;
   font-size: clamp(1.75rem, 4vw, 2.25rem);
+  line-height: 1.15;
 }
 
 .page-header p {
@@ -311,7 +317,36 @@ a {
 .page-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
+  flex-shrink: 0;
+}
+
+.page-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 64rem;
+  margin: 0 auto;
+}
+
+.page-stack > .page-header {
+  margin-bottom: 0;
+}
+
+.page-stack > .inline-form {
+  margin-bottom: 0;
+}
+
+.page-stack > .alert + .list-panel,
+.page-stack > .card + .list-panel,
+.page-stack > .card + .card {
+  margin-top: 0;
+}
+
+.page-toolbar {
+  width: 100%;
 }
 
 .btn {
@@ -384,10 +419,16 @@ a {
 
 .field {
   display: block;
+  min-width: 0;
 }
 
 .field + .field {
   margin-top: 16px;
+}
+
+.grid-form > .field,
+.grid-form > .field + .field {
+  margin-top: 0;
 }
 
 .field-label {
@@ -1444,8 +1485,38 @@ textarea.input {
 
 .grid-form {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.grid-form.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 768px) {
+  .grid-form.cols-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .card,
+  .list-row {
+    padding: 16px 18px;
+  }
+
+  .page-header {
+    align-items: flex-start;
+  }
+
+  .page-header .page-actions {
+    width: 100%;
+  }
+
+  .page-header .page-actions .btn {
+    width: 100%;
+  }
 }
 
 .row-actions {

@@ -181,8 +181,21 @@ public class AppointmentService {
     @Transactional
     public AppointmentResponse cancel(Long id) {
         Appointment appointment = findOrThrow(id);
+        if (appointment.getStatus() == AppointmentStatus.CANCELLED) {
+            return AppointmentResponse.from(appointment);
+        }
         appointment.setStatus(AppointmentStatus.CANCELLED);
         return AppointmentResponse.from(appointmentRepository.save(appointment));
+    }
+
+    /**
+     * Hard-deletes an appointment so it leaves every agenda listing permanently.
+     * Cancelled appointments stay visible as client history — use {@link #cancel(Long)} for that.
+     */
+    @Transactional
+    public void delete(Long id) {
+        Appointment appointment = findOrThrow(id);
+        appointmentRepository.delete(appointment);
     }
 
     @Transactional

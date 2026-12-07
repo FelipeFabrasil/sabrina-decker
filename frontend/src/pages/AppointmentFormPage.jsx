@@ -67,6 +67,7 @@ export default function AppointmentFormPage() {
   const [saving, setSaving] = useState(false)
   const [sendingReminder, setSendingReminder] = useState(false)
   const [cancelling, setCancelling] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [status, setStatus] = useState('SCHEDULED')
   const [reminderSentAt, setReminderSentAt] = useState(null)
   const [loadingEdit, setLoadingEdit] = useState(isEdit)
@@ -380,7 +381,7 @@ export default function AppointmentFormPage() {
     if (!isEdit || status !== 'SCHEDULED') return
     if (
       !window.confirm(
-        'Excluir este agendamento? Ele será cancelado e sairá da agenda ativa.',
+        'Cancelar este agendamento? Ele permanece na agenda como histórico da cliente (status Cancelado).',
       )
     ) {
       return
@@ -391,12 +392,38 @@ export default function AppointmentFormPage() {
     try {
       await api.cancelAppointment(id)
       navigate(`/agenda?data=${date}`, {
+        state: {
+          batchInfo: 'Agendamento cancelado. Continua visível na agenda como histórico.',
+        },
+      })
+    } catch (err) {
+      setError(err.message || 'Falha ao cancelar agendamento')
+    } finally {
+      setCancelling(false)
+    }
+  }
+
+  async function handleDelete() {
+    if (!isEdit) return
+    if (
+      !window.confirm(
+        'Excluir este agendamento permanentemente? Ele sai da agenda e não aparece mais.',
+      )
+    ) {
+      return
+    }
+    setDeleting(true)
+    setError('')
+    setInfo('')
+    try {
+      await api.deleteAppointment(id)
+      navigate(`/agenda?data=${date}`, {
         state: { batchInfo: 'Agendamento excluído.' },
       })
     } catch (err) {
       setError(err.message || 'Falha ao excluir agendamento')
     } finally {
-      setCancelling(false)
+      setDeleting(false)
     }
   }
 
@@ -679,7 +706,7 @@ export default function AppointmentFormPage() {
               type="button"
               variant="secondary"
               onClick={handleReminder}
-              disabled={sendingReminder || cancelling}
+              disabled={sendingReminder || cancelling || deleting}
             >
               {sendingReminder ? 'Enviando…' : 'Enviar lembrete'}
             </Button>
@@ -696,6 +723,7 @@ export default function AppointmentFormPage() {
             isEdit
               ? saving ||
                 cancelling ||
+                deleting ||
                 !clients.length ||
                 Boolean(conflictWarn) ||
                 status === 'CANCELLED'
@@ -712,13 +740,36 @@ export default function AppointmentFormPage() {
         </button>
 
         {isEdit && status === 'SCHEDULED' ? (
+          <div className="page-actions" style={{ justifyContent: 'stretch', gap: 12 }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-pill"
+              onClick={handleCancel}
+              disabled={saving || cancelling || deleting}
+              style={{ flex: 1 }}
+            >
+              {cancelling ? 'CANCELANDO…' : 'CANCELAR AGENDAMENTO'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger btn-pill"
+              onClick={handleDelete}
+              disabled={saving || cancelling || deleting}
+              style={{ flex: 1 }}
+            >
+              {deleting ? 'EXCLUINDO…' : 'EXCLUIR AGENDAMENTO'}
+            </button>
+          </div>
+        ) : null}
+
+        {isEdit && status === 'CANCELLED' ? (
           <button
             type="button"
             className="btn btn-danger btn-pill"
-            onClick={handleCancel}
-            disabled={saving || cancelling}
+            onClick={handleDelete}
+            disabled={saving || deleting}
           >
-            {cancelling ? 'EXCLUINDO…' : 'EXCLUIR AGENDAMENTO'}
+            {deleting ? 'EXCLUINDO…' : 'EXCLUIR AGENDAMENTO'}
           </button>
         ) : null}
       </form>

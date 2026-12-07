@@ -80,24 +80,20 @@ export default function AppointmentsPage() {
     load()
   }, [])
 
-  const activeItems = useMemo(
-    () => items.filter((a) => a.status !== 'CANCELLED'),
-    [items],
-  )
-
+  // Cancelados ficam na agenda (histórico); excluídos somem no backend e não retornam na listagem.
   const countsByDay = useMemo(() => {
     const map = {}
     const days = vista === 'mes' ? monthCells : weekDays
     for (const day of days) {
       const key = toInputDate(day)
       let n = 0
-      for (const a of activeItems) {
+      for (const a of items) {
         if (overlapsDay(parseLocal(a.startsAt), parseLocal(a.endsAt), day)) n += 1
       }
       if (n > 0) map[key] = n
     }
     return map
-  }, [activeItems, weekDays, monthCells, vista])
+  }, [items, weekDays, monthCells, vista])
 
   const dayLabel = isSameDay(current, today) ? 'HOJE' : weekdayShort(current)
   const headerTitle =
@@ -106,7 +102,7 @@ export default function AppointmentsPage() {
   async function handleCancel(id) {
     if (
       !window.confirm(
-        'Excluir este agendamento? Ele será cancelado e sairá da agenda ativa.',
+        'Cancelar este agendamento? Ele permanece na agenda como histórico da cliente (status Cancelado).',
       )
     ) {
       return
@@ -115,6 +111,25 @@ export default function AppointmentsPage() {
     setInfo('')
     try {
       await api.cancelAppointment(id)
+      setInfo('Agendamento cancelado. Continua visível na agenda como histórico.')
+      await load()
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  async function handleDelete(id) {
+    if (
+      !window.confirm(
+        'Excluir este agendamento permanentemente? Ele sai da agenda e não aparece mais.',
+      )
+    ) {
+      return
+    }
+    setError('')
+    setInfo('')
+    try {
+      await api.deleteAppointment(id)
       setInfo('Agendamento excluído.')
       await load()
     } catch (err) {
@@ -248,7 +263,7 @@ export default function AppointmentsPage() {
               const inMonth = cell.getMonth() === monthStart.getMonth()
               const selected = isSameDay(cell, current)
               const isToday = isSameDay(cell, today)
-              const dayAppts = activeItems
+              const dayAppts = items
                 .filter((a) => overlapsDay(parseLocal(a.startsAt), parseLocal(a.endsAt), cell))
                 .sort((a, b) => parseLocal(a.startsAt) - parseLocal(b.startsAt))
               return (
@@ -277,12 +292,21 @@ export default function AppointmentsPage() {
                     {dayAppts.slice(0, 3).map((a, idx) => (
                       <Link
                         key={a.id}
-                        to={`/agenda/${a.id}/editar`}
-                        className={`month-chip ${['tone-a', 'tone-b', 'tone-c'][idx % 3]}`}
-                        title={`${formatTime(parseLocal(a.startsAt))}–${formatTime(parseLocal(a.endsAt))} · ${a.clientName}`}
+                        to={
+                          a.status === 'CANCELLED'
+                            ? `/agenda?data=${key}`
+                            : `/agenda/${a.id}/editar`
+                        }
+                        className={`month-chip ${
+                          a.status === 'CANCELLED'
+                            ? 'cancelled'
+                            : ['tone-a', 'tone-b', 'tone-c'][idx % 3]
+                        }`}
+                        title={`${appointmentStatusLabel(a.status)} · ${formatTime(parseLocal(a.startsAt))}–${formatTime(parseLocal(a.endsAt))} · ${a.clientName}`}
                       >
                         <span className="t">{formatTime(parseLocal(a.startsAt))}</span>{' '}
                         {a.clientName.split(' ')[0]}
+                        {a.status === 'CANCELLED' ? ' · canc.' : ''}
                       </Link>
                     ))}
                     {dayAppts.length > 3 ? (
@@ -323,11 +347,23 @@ export default function AppointmentsPage() {
                     <div className={`appt-card ${tone}`}>
                       <div className="appt-card-top">
                         <div>
-                          <strong>{item.clientName}</strong>
+                          <strong
+                            style={{
+                              textDecoration:
+                                item.status === 'CANCELLED' ? 'line-through' : 'none',
+                            }}
+                          >
+                            {item.clientName}
+                          </strong>
                           <div className="meta">
                             {item.serviceName}
                             <span style={{ margin: '0 6px', opacity: 0.6 }}>·</span>
                             {formatTime(start)} – {formatTime(end)}
+                            {item.status === 'CANCELLED' ? (
+                              <span style={{ marginLeft: 6, fontWeight: 600 }}>
+                                · Cancelado
+                              </span>
+                            ) : null}
                           </div>
                         </div>
                         <span className="time">{formatTime(start)}</span>
@@ -345,10 +381,18 @@ export default function AppointmentsPage() {
                             <Button variant="secondary" onClick={() => handleReminder(item.id)}>
                               Enviar lembrete
                             </Button>
-                            <Button variant="danger" onClick={() => handleCancel(item.id)}>
+                            <Button variant="secondary" onClick={() => handleCancel(item.id)}>
+                              Cancelar
+                            </Button>
+                            <Button variant="danger" onClick={() => handleDelete(item.id)}>
                               Excluir
                             </Button>
                           </>
+                        ) : null}
+                        {item.status === 'CANCELLED' ? (
+                          <Button variant="danger" onClick={() => handleDelete(item.id)}>
+                            Excluir
+                          </Button>
                         ) : null}
                       </div>
                     </div>
@@ -388,7 +432,9 @@ export default function AppointmentsPage() {
                   <Link
                     key={a.id}
                     to={a.status === 'CANCELLED' ? `/agenda?data=${key}` : `/agenda/${a.id}/editar`}
-                    className={`week-chip ${['tone-a', 'tone-b', 'tone-c'][i % 3]}`}
+                    className={`week-chip ${
+                      a.status === 'CANCELLED' ? 'cancelled' : ['tone-a', 'tone-b', 'tone-c'][i % 3]
+                    }`}
                     style={{
                       display: 'block',
                       textAlign: 'left',
@@ -408,10 +454,12 @@ export default function AppointmentsPage() {
                             ? '#fff'
                             : 'var(--ink)',
                       opacity: a.status === 'CANCELLED' ? 0.65 : 1,
+                      textDecorationLine: a.status === 'CANCELLED' ? 'line-through' : 'none',
                     }}
                     title={`${appointmentStatusLabel(a.status)} · ${a.clientName}`}
                   >
                     {formatTime(parseLocal(a.startsAt))} {a.clientName.split(' ')[0]}
+                    {a.status === 'CANCELLED' ? ' · canc.' : ''}
                   </Link>
                 ))}
               </div>

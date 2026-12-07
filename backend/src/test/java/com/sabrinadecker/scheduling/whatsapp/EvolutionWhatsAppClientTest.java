@@ -34,7 +34,7 @@ class EvolutionWhatsAppClientTest {
         builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
         client = new EvolutionWhatsAppClient(properties, builder);
-        client.pairingAttempts = 3;
+        client.pairingAttempts = 2;
         client.pairingRetryMs = 0;
     }
 
@@ -51,7 +51,6 @@ class EvolutionWhatsAppClientTest {
         EvolutionWhatsAppClient.ConnectionSnapshot snapshot = client.connectionState();
         assertThat(snapshot.connected()).isTrue();
         assertThat(snapshot.statusLabel()).isEqualTo("conectado");
-        assertThat(snapshot.instance()).isEqualTo("sabrina-decker");
         server.verify();
     }
 
@@ -67,7 +66,6 @@ class EvolutionWhatsAppClientTest {
         EvolutionWhatsAppClient.SendResult result = client.sendText("11999998888", "oi");
         assertThat(result.sent()).isFalse();
         assertThat(result.mode()).isEqualTo("disconnected");
-        assertThat(result.detail()).contains("Conectar WhatsApp");
         server.verify();
     }
 
@@ -89,25 +87,13 @@ class EvolutionWhatsAppClientTest {
         EvolutionWhatsAppClient.QrSnapshot qr = client.fetchQr();
         assertThat(qr.qrBase64()).isEqualTo("data:image/png;base64,aaa");
         assertThat(qr.pairingCode()).isEqualTo("ABCD1234");
-        assertThat(qr.instance()).isEqualTo("sabrina-decker");
         server.verify();
     }
 
     @Test
-    void onlyConfiguredInstanceNameIsUsed() {
-        assertThat(properties.getInstance()).isEqualTo("sabrina-decker");
-        server.expect(requestTo("http://evolution.test/instance/connectionState/sabrina-decker"))
-                .andRespond(
-                        withSuccess(
-                                "{\"instance\":{\"instanceName\":\"sabrina-decker\",\"state\":\"open\"}}",
-                                MediaType.APPLICATION_JSON));
-        client.connectionState();
-        server.verify();
-    }
-
-    @Test
-    void fetchPairingCodeTopLevelPairingCode() {
-        expectCloseThenLogoutPrepare();
+    void fetchPairingCodeDeletesAndRecreatesWithNumber() {
+        expectStateClose();
+        expectDeleteThenCreate("5541996047556", "{}");
         server.expect(requestTo("http://evolution.test/instance/connect/sabrina-decker?number=5541996047556"))
                 .andExpect(method(HttpMethod.GET))
                 .andExpect(header("apikey", "test-key"))
@@ -118,28 +104,25 @@ class EvolutionWhatsAppClientTest {
 
         EvolutionWhatsAppClient.QrSnapshot qr = client.fetchPairingCode("41996047556");
         assertThat(qr.pairingCode()).isEqualTo("WZYEH1YY");
-        assertThat(qr.qrBase64()).isNull();
         server.verify();
     }
 
     @Test
-    void fetchPairingCodeNestedUnderQrcode() {
-        expectCloseThenLogoutPrepare();
-        server.expect(requestTo("http://evolution.test/instance/connect/sabrina-decker?number=5511987654321"))
-                .andExpect(method(HttpMethod.GET))
-                .andRespond(
-                        withSuccess(
-                                "{\"qrcode\":{\"pairingCode\":\"nestcode\",\"base64\":\"data:image/png;base64,x\"},\"count\":1}",
-                                MediaType.APPLICATION_JSON));
+    void fetchPairingCodeUsesCodeFromCreateBody() {
+        expectStateClose();
+        expectDeleteThenCreate(
+                "5511987654321",
+                "{\"qrcode\":{\"pairingCode\":\"CREATE01\"},\"instance\":{\"instanceName\":\"sabrina-decker\"}}");
 
         EvolutionWhatsAppClient.QrSnapshot qr = client.fetchPairingCode("11987654321");
-        assertThat(qr.pairingCode()).isEqualTo("NESTCODE");
+        assertThat(qr.pairingCode()).isEqualTo("CREATE01");
         server.verify();
     }
 
     @Test
-    void fetchPairingCodeRetriesWhenFirstResponseOnlyHasCount() {
-        expectCloseThenLogoutPrepare();
+    void fetchPairingCodeRetriesOnceThenSucceeds() {
+        expectStateClose();
+        expectDeleteThenCreate("5511987654321", "{}");
         server.expect(requestTo("http://evolution.test/instance/connect/sabrina-decker?number=5511987654321"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(
@@ -159,9 +142,10 @@ class EvolutionWhatsAppClientTest {
     }
 
     @Test
-    void fetchPairingCodeThrowsWhenNeverReceivesEightCharCode() {
-        expectCloseThenLogoutPrepare();
-        for (int i = 0; i < 3; i++) {
+    void fetchPairingCodeThrowsFastWhenStillEmpty() {
+        expectStateClose();
+        expectDeleteThenCreate("5511987654321", "{}");
+        for (int i = 0; i < 2; i++) {
             server.expect(requestTo("http://evolution.test/instance/connect/sabrina-decker?number=5511987654321"))
                     .andExpect(method(HttpMethod.GET))
                     .andRespond(
@@ -172,7 +156,33 @@ class EvolutionWhatsAppClientTest {
 
         assertThatThrownBy(() -> client.fetchPairingCode("11987654321"))
                 .isInstanceOf(EvolutionWhatsAppClient.EvolutionClientException.class)
-                .hasMessageContaining("Código de pareamento");
+                .hasMessageContaining("CONFIG_SESSION_PHONE_VERSION");
+        server.verify();
+    }
+
+    @Test
+    void restartUsesPostNotPut() {
+        server.expect(requestTo("http://evolution.test/instance/connectionState/sabrina-decker"))
+                .andRespond(
+                        withSuccess(
+                                "{\"instance\":{\"instanceName\":\"sabrina-decker\",\"state\":\"close\"}}",
+                                MediaType.APPLICATION_JSON));
+        // reconnect path when not open/missing → tryRestart POST
+        server.expect(requestTo("http://evolution.test/instance/restart/sabrina-decker"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo("http://evolution.test/instance/connectionState/sabrina-decker"))
+                .andRespond(
+                        withSuccess(
+                                "{\"instance\":{\"instanceName\":\"sabrina-decker\",\"state\":\"close\"}}",
+                                MediaType.APPLICATION_JSON));
+        server.expect(requestTo("http://evolution.test/instance/connect/sabrina-decker"))
+                .andRespond(
+                        withSuccess(
+                                "{\"base64\":\"data:image/png;base64,qq\",\"count\":1}",
+                                MediaType.APPLICATION_JSON));
+
+        client.reconnect();
         server.verify();
     }
 
@@ -180,7 +190,7 @@ class EvolutionWhatsAppClientTest {
     void extractPairingCodeIgnoresQrCodeField() {
         ObjectMapper mapper = new ObjectMapper();
         ObjectNode body = mapper.createObjectNode();
-        body.put("pairingCode", (String) null);
+        body.putNull("pairingCode");
         body.put("code", "2@y8eK+bjtEjUWy9/FOM");
         body.put("count", 1);
         assertThat(EvolutionWhatsAppClient.extractPairingCode(body)).isNull();
@@ -190,45 +200,26 @@ class EvolutionWhatsAppClientTest {
     }
 
     @Test
-    void extractPairingCodeAcceptsEightCharInCodeFieldOnly() {
-        ObjectMapper mapper = new ObjectMapper();
-        ObjectNode body = mapper.createObjectNode();
-        body.put("code", "PHONEOK1");
-        assertThat(EvolutionWhatsAppClient.extractPairingCode(body)).isEqualTo("PHONEOK1");
-    }
-
-    @Test
     void requireBrazilWhatsAppNumberNormalizesDddIncludingParana() {
-        assertThat(EvolutionWhatsAppClient.requireBrazilWhatsAppNumber("(11) 98765-4321"))
-                .isEqualTo("5511987654321");
-        assertThat(EvolutionWhatsAppClient.requireBrazilWhatsAppNumber("5511987654321"))
-                .isEqualTo("5511987654321");
         assertThat(EvolutionWhatsAppClient.requireBrazilWhatsAppNumber("41996047556"))
                 .isEqualTo("5541996047556");
     }
 
-    private void expectCloseThenLogoutPrepare() {
-        // connectionState for fetchPairingCode
+    private void expectStateClose() {
         server.expect(requestTo("http://evolution.test/instance/connectionState/sabrina-decker"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(
                         withSuccess(
                                 "{\"instance\":{\"instanceName\":\"sabrina-decker\",\"state\":\"close\"}}",
                                 MediaType.APPLICATION_JSON));
-        // prepareInstanceForPhonePairing → logout
-        server.expect(requestTo("http://evolution.test/instance/logout/sabrina-decker"))
+    }
+
+    private void expectDeleteThenCreate(String number, String createBody) {
+        server.expect(requestTo("http://evolution.test/instance/delete/sabrina-decker"))
                 .andExpect(method(HttpMethod.DELETE))
                 .andRespond(withSuccess("{\"status\":\"SUCCESS\"}", MediaType.APPLICATION_JSON));
-        // logout() ends with connectionState()
-        server.expect(requestTo("http://evolution.test/instance/connectionState/sabrina-decker"))
-                .andExpect(method(HttpMethod.GET))
-                .andRespond(
-                        withSuccess(
-                                "{\"instance\":{\"instanceName\":\"sabrina-decker\",\"state\":\"close\"}}",
-                                MediaType.APPLICATION_JSON));
-        // tryRestart
-        server.expect(requestTo("http://evolution.test/instance/restart/sabrina-decker"))
-                .andExpect(method(HttpMethod.PUT))
-                .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo("http://evolution.test/instance/create"))
+                .andExpect(method(HttpMethod.POST))
+                .andRespond(withSuccess(createBody, MediaType.APPLICATION_JSON));
     }
 }

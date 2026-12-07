@@ -211,8 +211,11 @@ A dona pareia pelo app (**Conta → Conectar WhatsApp** ou menu **WhatsApp**). O
 | `EVOLUTION_ENABLED` | `true` |
 | `EVOLUTION_INSTANCE` | `sabrina-decker` |
 | `EVOLUTION_API_KEY` | mesma chave do Evolution (sem colar no frontend) |
-| `EVOLUTION_BASE_URL` | stack deste compose: `http://evolution-api:8081` · Evolution compartilhada no host `:8080`: URL interna até esse host (ex. gateway Docker) |
+| `EVOLUTION_BASE_URL` | **prefira** o Evolution deste compose: `http://evolution-api:8081` (não mexe na Carol) |
 | `EVOLUTION_SERVER_URL` | alinhada ao `SERVER_URL` do container Evolution |
+| `CONFIG_SESSION_PHONE_VERSION` | versão atual do WhatsApp Web (ex. `2.3000.1037170828`). Velha → `pairingCode` null |
+
+**Risco Carol:** se `EVOLUTION_BASE_URL` apontar para uma Evolution **compartilhada** (host `:8080` com `estetica-deichmann`), **não** reinicie/atualize esse host sem combinar — pode derrubar o WhatsApp da Carol. Use o stack Evolution embutido neste `docker-compose.prod.yml` (`sabrina-evolution-api` + volumes próprios).
 
 ### 7.2 No app (recomendado)
 

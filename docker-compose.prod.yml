@@ -134,7 +134,9 @@ services:
       CACHE_REDIS_PREFIX_KEY: evolution
       CONFIG_SESSION_PHONE_CLIENT: Chrome
       CONFIG_SESSION_PHONE_NAME: Chrome
-      CONFIG_SESSION_PHONE_VERSION: "2.3000.1015901307"
+      # Outdated WA Web version → pairingCode stays null. Update from WhatsApp Web → Ajuda.
+      # This only affects the Sabrina Evolution container in THIS compose (not Carol's).
+      CONFIG_SESSION_PHONE_VERSION: "${CONFIG_SESSION_PHONE_VERSION:-2.3000.1037170828}"
       LOG_LEVEL: ERROR,WARN,INFO,LOG
       QRCODE_LIMIT: "30"
     volumes:

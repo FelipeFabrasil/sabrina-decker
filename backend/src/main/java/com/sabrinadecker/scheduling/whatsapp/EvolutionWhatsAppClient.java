@@ -25,10 +25,13 @@ public class EvolutionWhatsAppClient {
     public static final String DISCONNECTED_DETAIL =
             "WhatsApp desconectado. Abra Conta → Conectar WhatsApp e escaneie o QR no celular.";
 
-    /** Evolution often returns {@code pairingCode: null} on the first connect; retry briefly. */
-    static final int DEFAULT_PAIRING_ATTEMPTS = 5;
+    /**
+     * Keep pairing under the nginx/Caddy proxy budget. Prefer delete+recreate with {@code number}
+     * over long connect polling (v2.2.x often never fills {@code pairingCode} on a stale instance).
+     */
+    static final int DEFAULT_PAIRING_ATTEMPTS = 2;
 
-    static final long DEFAULT_PAIRING_RETRY_MS = 750L;
+    static final long DEFAULT_PAIRING_RETRY_MS = 250L;
 
     private static final Pattern EIGHT_CHAR_CODE = Pattern.compile("^[A-Za-z0-9]{8}$");
 
@@ -128,10 +131,12 @@ public class EvolutionWhatsAppClient {
     }
 
     /**
-     * Requests an 8-character phone pairing code from Evolution ({@code /instance/connect?number=}).
-     * Retries briefly: v2.2.x often returns {@code pairingCode: null} (only {@code count} / QR {@code
-     * code}) on the first call. Never treats the QR {@code code} (e.g. {@code 2@…}) as the pairing
-     * code.
+     * Requests an 8-character phone pairing code from Evolution.
+     *
+     * <p>v2.2.x reliably needs the number at <strong>create</strong> time. We delete only {@link
+     * EvolutionProperties#getInstance()} and recreate with {@code number}, {@code qrcode:false},
+     * {@code WHATSAPP-BAILEYS}, then call {@code connect?number=} at most twice (fast — avoids proxy
+     * 502s). Never treats the QR {@code code} (e.g. {@code 2@…}) as the pairing code.
      */
     public QrSnapshot fetchPairingCode(String phone) {
         String number = requireBrazilWhatsAppNumber(phone);
@@ -150,18 +155,16 @@ public class EvolutionWhatsAppClient {
                     "WhatsApp já conectado");
         }
 
-        if ("missing".equals(state.state())) {
-            QrSnapshot fromCreate = createInstance(number, false);
-            if (fromCreate != null && fromCreate.pairingCode() != null) {
-                return fromCreate;
-            }
-        } else {
-            // Pairing codes are unreliable while Baileys is mid-QR connect; reset to close first.
-            prepareInstanceForPhonePairing(state);
+        // Stale sessions return pairingCode:null forever — recreate this instance only.
+        deleteInstanceQuietly();
+        QrSnapshot fromCreate = createInstance(number, false);
+        if (fromCreate != null && fromCreate.pairingCode() != null) {
+            return fromCreate;
         }
 
         RestClientException lastError = null;
-        for (int attempt = 1; attempt <= Math.max(1, pairingAttempts); attempt++) {
+        int attempts = Math.max(1, pairingAttempts);
+        for (int attempt = 1; attempt <= attempts; attempt++) {
             try {
                 JsonNode body = requestConnect(number);
                 logDebugConnectShape(body, true, attempt);
@@ -189,21 +192,24 @@ public class EvolutionWhatsAppClient {
                         "Evolution pairingCode still empty for {} (attempt {}/{})",
                         properties.getInstance(),
                         attempt,
-                        pairingAttempts);
+                        attempts);
             } catch (RestClientException ex) {
                 lastError = ex;
                 log.warn(
                         "connect?number= failed attempt {}/{}: {}",
                         attempt,
-                        pairingAttempts,
+                        attempts,
                         ex.getMessage());
             }
-            sleepQuietly(pairingRetryMs);
+            if (attempt < attempts) {
+                sleepQuietly(pairingRetryMs);
+            }
         }
 
         throw new EvolutionClientException(
-                "Código de pareamento não veio da Evolution. Toque em Gerar código de novo; se"
-                        + " persistir, use Recomeçar pareamento ou o QR no computador.",
+                "Código de pareamento não veio da Evolution. Confira CONFIG_SESSION_PHONE_VERSION"
+                        + " no Evolution da Sabrina, toque em Gerar código de novo, ou use QR no"
+                        + " computador.",
                 lastError);
     }
 
@@ -280,16 +286,23 @@ public class EvolutionWhatsAppClient {
                 .body(JsonNode.class);
     }
 
-    private void prepareInstanceForPhonePairing(ConnectionSnapshot state) {
-        String current = state.state() == null ? "" : state.state().toLowerCase();
-        if ("connecting".equals(current) || "close".equals(current) || "error".equals(current)) {
-            try {
-                logout();
-            } catch (EvolutionClientException ex) {
-                log.info("logout before pairing skipped: {}", ex.getMessage());
+    /** Deletes only {@link EvolutionProperties#getInstance()} — never Carol / other names. */
+    private void deleteInstanceQuietly() {
+        String name = properties.getInstance();
+        try {
+            client()
+                    .delete()
+                    .uri("/instance/delete/" + name)
+                    .retrieve()
+                    .toBodilessEntity();
+            log.info("Deleted Evolution instance {} before phone pairing recreate", name);
+            sleepQuietly(Math.min(pairingRetryMs, 300L));
+        } catch (RestClientResponseException ex) {
+            if (ex.getStatusCode().value() != 404) {
+                log.info("delete {} before pairing: {}", name, ex.getMessage());
             }
-            tryRestart();
-            sleepQuietly(Math.min(pairingRetryMs, 500L));
+        } catch (RestClientException ex) {
+            log.info("delete {} before pairing skipped: {}", name, ex.getMessage());
         }
     }
 
@@ -491,10 +504,11 @@ public class EvolutionWhatsAppClient {
         }
     }
 
+    /** Evolution v2.2.3 exposes restart as POST {@code /instance/restart/{instance}} (not PUT). */
     private void tryRestart() {
         try {
             client()
-                    .put()
+                    .post()
                     .uri("/instance/restart/" + properties.getInstance())
                     .retrieve()
                     .toBodilessEntity();

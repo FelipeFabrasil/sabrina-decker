@@ -36,8 +36,9 @@ public class WhatsAppConnectionService {
             WhatsAppQrResponse response = toQr(whatsAppClient.fetchPairingCode(phone));
             if (!response.connected()
                     && (response.pairingCode() == null || response.pairingCode().isBlank())) {
+                // 422 — clear JSON for the UI; never 502 (that looks like a proxy failure).
                 throw new ResponseStatusException(
-                        HttpStatus.BAD_GATEWAY,
+                        HttpStatus.UNPROCESSABLE_ENTITY,
                         response.detail() != null
                                 ? response.detail()
                                 : "Código de pareamento não disponível. Tente Gerar código de novo.");
@@ -46,7 +47,7 @@ public class WhatsAppConnectionService {
         } catch (IllegalArgumentException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
         } catch (EvolutionClientException ex) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, ex.getMessage(), ex);
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage(), ex);
         }
     }
 

@@ -82,6 +82,14 @@ class WhatsAppConnectionServiceTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(
                         () -> service.pairingCode("11987654321"))
                 .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
-                .hasMessageContaining("Código");
+                .satisfies(
+                        ex -> {
+                            var status =
+                                    (org.springframework.web.server.ResponseStatusException) ex;
+                            org.assertj.core.api.Assertions.assertThat(status.getStatusCode().value())
+                                    .isEqualTo(422);
+                            org.assertj.core.api.Assertions.assertThat(status.getReason())
+                                    .contains("Código");
+                        });
     }
 }

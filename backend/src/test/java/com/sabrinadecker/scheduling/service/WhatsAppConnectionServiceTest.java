@@ -1,0 +1,56 @@
+package com.sabrinadecker.scheduling.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.sabrinadecker.scheduling.web.dto.WhatsAppQrResponse;
+import com.sabrinadecker.scheduling.web.dto.WhatsAppStatusResponse;
+import com.sabrinadecker.scheduling.whatsapp.EvolutionWhatsAppClient;
+import com.sabrinadecker.scheduling.whatsapp.EvolutionWhatsAppClient.ConnectionSnapshot;
+import com.sabrinadecker.scheduling.whatsapp.EvolutionWhatsAppClient.QrSnapshot;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+@ExtendWith(MockitoExtension.class)
+class WhatsAppConnectionServiceTest {
+
+    @Mock
+    private EvolutionWhatsAppClient whatsAppClient;
+
+    @InjectMocks
+    private WhatsAppConnectionService service;
+
+    @Test
+    void statusMapsConnectedLabel() {
+        when(whatsAppClient.connectionState())
+                .thenReturn(new ConnectionSnapshot(true, true, "open", "sabrina-decker", null));
+
+        WhatsAppStatusResponse response = service.status();
+        assertThat(response.connected()).isTrue();
+        assertThat(response.status()).isEqualTo("conectado");
+        assertThat(response.instance()).isEqualTo("sabrina-decker");
+    }
+
+    @Test
+    void qrMapsDisconnectedPayload() {
+        when(whatsAppClient.fetchQr())
+                .thenReturn(
+                        new QrSnapshot(
+                                true,
+                                "connecting",
+                                "sabrina-decker",
+                                "data:image/png;base64,qq",
+                                null,
+                                null));
+
+        WhatsAppQrResponse response = service.qr();
+        assertThat(response.connected()).isFalse();
+        assertThat(response.status()).isEqualTo("desconectado");
+        assertThat(response.qrBase64()).startsWith("data:image/png;base64,");
+        verify(whatsAppClient).fetchQr();
+    }
+}

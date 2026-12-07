@@ -202,16 +202,32 @@ Site: `https://SEU_DOMINIO` → tela de login da dona. No 1º acesso: usuário `
 
 ## 7. Parear WhatsApp (Evolution)
 
-Resumo na VPS (instância **Sabrina**, separada da Carol):
+A dona pareia pelo app (**Conta → Conectar WhatsApp** ou menu **WhatsApp**). O backend cria/usa só a instância `EVOLUTION_INSTANCE` (padrão `sabrina-decker`) e **nunca** altera outras instâncias no mesmo host Evolution (ex.: Carol).
 
-### 7.1 Criar instância
+### 7.1 Variáveis no `.env`
+
+| Variável | Valor típico |
+|----------|--------------|
+| `EVOLUTION_ENABLED` | `true` |
+| `EVOLUTION_INSTANCE` | `sabrina-decker` |
+| `EVOLUTION_API_KEY` | mesma chave do Evolution (sem colar no frontend) |
+| `EVOLUTION_BASE_URL` | stack deste compose: `http://evolution-api:8081` · Evolution compartilhada no host `:8080`: URL interna até esse host (ex. gateway Docker) |
+| `EVOLUTION_SERVER_URL` | alinhada ao `SERVER_URL` do container Evolution |
+
+### 7.2 No app (recomendado)
+
+1. Abra `https://SEU_DOMINIO` e faça login.
+2. Vá em **WhatsApp** (ou Conta → **Conectar WhatsApp**).
+3. Escaneie o QR no celular: **WhatsApp → Aparelhos conectados → Conectar um aparelho**.
+4. Espere o status **Conectado**. Teste **Enviar agenda** / **Enviar lembrete**.
+
+### 7.3 Fallback CLI (só se a tela falhar)
 
 ```bash
 cd /opt/sabrina-decker
 export EVOLUTION_API_KEY="$(grep '^EVOLUTION_API_KEY=' .env | cut -d= -f2-)"
 export INSTANCE="$(grep '^EVOLUTION_INSTANCE=' .env | cut -d= -f2-)"
 
-# Chama a Evolution pela rede Docker (sem abrir porta pública)
 docker run --rm --network sabrina-net curlimages/curl:8.5.0 \
   -s -X POST "http://evolution-api:8081/instance/create" \
   -H "apikey: ${EVOLUTION_API_KEY}" \
@@ -219,21 +235,9 @@ docker run --rm --network sabrina-net curlimages/curl:8.5.0 \
   -d "{\"instanceName\":\"${INSTANCE}\",\"qrcode\":true,\"integration\":\"WHATSAPP-BAILEYS\"}"
 ```
 
-### 7.2 QR no celular da manicure
-
-1. Obtenha o QR (`/instance/connect/${INSTANCE}` se não veio na criação).
-2. No celular: **WhatsApp → Aparelhos conectados → Conectar um aparelho**.
-3. Confirme estado `open` / connected.
-
-### 7.3 Spring já aponta para Evolution
-
-No `docker-compose.prod.yml`, a API recebe `EVOLUTION_BASE_URL=http://evolution-api:8081` e a mesma `EVOLUTION_API_KEY` / `EVOLUTION_INSTANCE`. Depois do pareamento, teste **Enviar lembrete** na agenda.
-
-Sem as três variáveis (ou com `EVOLUTION_ENABLED=false`), a API fica em **modo stub** (não envia WhatsApp de verdade).
-
 ### 7.4 Lembretes automáticos (~24h)
 
-Com Evolution pareada, o job interno envia lembretes para agendamentos `SCHEDULED` cujo horário está dentro de `REMINDER_HOURS_BEFORE` (padrão **24h**), sem duplicar (`reminderSentAt`). Reagendar limpa o marcador para permitir novo lembrete.
+Com a instância conectada, o job envia lembretes para agendamentos `SCHEDULED` na janela `REMINDER_HOURS_BEFORE` (padrão **24h**), sem duplicar (`reminderSentAt`). Se o WhatsApp estiver desconectado, o envio falha com aviso claro e **não** marca `reminderSentAt`.
 
 ---
 

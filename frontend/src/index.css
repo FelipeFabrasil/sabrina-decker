@@ -822,6 +822,131 @@ textarea.input {
   gap: 16px;
 }
 
+.account-whatsapp-card {
+  max-width: 28rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.account-whatsapp-title {
+  margin: 0 0 6px;
+  font-size: 1.15rem;
+}
+
+.whatsapp-connect {
+  max-width: 28rem;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.whatsapp-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.whatsapp-status-label {
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.whatsapp-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0.4rem 0.85rem;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.whatsapp-status-pill.is-on {
+  background: color-mix(in srgb, var(--ok) 14%, var(--panel));
+  color: var(--ok);
+}
+
+.whatsapp-status-pill.is-off {
+  background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+  color: var(--accent-deep);
+}
+
+.whatsapp-status-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: currentColor;
+  animation: soft-fade 900ms ease-in-out infinite alternate;
+}
+
+.whatsapp-instance {
+  margin: 0;
+}
+
+.whatsapp-lead {
+  margin: 0;
+}
+
+.whatsapp-qr-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.whatsapp-qr-frame {
+  display: grid;
+  place-items: center;
+  min-height: 240px;
+  padding: 16px;
+  border-radius: calc(var(--radius) - 4px);
+  background:
+    radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--accent-soft) 70%, transparent), transparent 55%),
+    linear-gradient(180deg, var(--panel), color-mix(in srgb, var(--cream) 70%, var(--panel)));
+  border: 1px solid var(--line);
+}
+
+.whatsapp-qr-frame img {
+  width: min(100%, 240px);
+  height: auto;
+  border-radius: 12px;
+  background: #fff;
+  animation: rise-in 420ms ease-out both;
+}
+
+.whatsapp-pairing {
+  margin: 0;
+  text-align: center;
+}
+
+.whatsapp-poll-hint {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.whatsapp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .account-whatsapp-card,
+  .whatsapp-connect {
+    max-width: none;
+  }
+
+  .whatsapp-actions .btn {
+    flex: 1 1 100%;
+  }
+}
+
 .agenda-toolbar {
   display: flex;
   flex-wrap: wrap;

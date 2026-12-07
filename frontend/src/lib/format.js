@@ -81,6 +81,63 @@ export function formatMoney(value) {
   return Number(value).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 }
 
+/** Copy plain text — same fallback pattern used for WhatsApp paste flows. */
+export async function copyText(text) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text)
+    return
+  }
+  const area = document.createElement('textarea')
+  area.value = text
+  area.setAttribute('readonly', '')
+  area.style.position = 'fixed'
+  area.style.left = '-9999px'
+  document.body.appendChild(area)
+  area.select()
+  const ok = document.execCommand('copy')
+  area.remove()
+  if (!ok) throw new Error('Não foi possível copiar')
+}
+
+/** Digits-only phone for wa.me links (assumes Brazil when 10–11 digits). */
+export function whatsappDigits(phone) {
+  const digits = String(phone || '').replace(/\D/g, '')
+  if (!digits) return ''
+  if (digits.startsWith('55')) return digits
+  if (digits.length === 10 || digits.length === 11) return `55${digits}`
+  return digits
+}
+
+export function whatsappShareUrl(phone, text) {
+  const digits = whatsappDigits(phone)
+  const encoded = encodeURIComponent(text || '')
+  if (!digits) return `https://wa.me/?text=${encoded}`
+  return `https://wa.me/${digits}?text=${encoded}`
+}
+
+/** Agenda confirmation text aligned with backend batch WhatsApp message. */
+export function formatAgendaConfirmationText(clientName, appointments) {
+  const lines = [
+    `Olá ${clientName}! Seus horários com Sabrina Decker foram confirmados:`,
+    '',
+  ]
+  const sorted = [...(appointments || [])].sort(
+    (a, b) => parseLocal(a.startsAt) - parseLocal(b.startsAt),
+  )
+  for (const appointment of sorted) {
+    const start = parseLocal(appointment.startsAt)
+    const date = start.toLocaleDateString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    })
+    const time = formatTime(start)
+    lines.push(`• ${date} às ${time} — ${appointment.serviceName}`)
+  }
+  lines.push('', 'Qualquer imprevisto, avise com antecedência. Até breve!')
+  return lines.join('\n')
+}
+
 /** Plain-text price list for WhatsApp / clipboard paste. */
 export function formatPriceCatalogText(services) {
   const active = (services || [])

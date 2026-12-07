@@ -143,7 +143,7 @@ class AppointmentBatchTest {
     }
 
     @Test
-    void canSkipWhatsAppConfirmation() {
+    void canSkipWhatsAppConfirmationAndPreviewAgenda() {
         LocalDateTime start = LocalDateTime.of(2031, 6, 1, 11, 0);
         BatchAppointmentResponse batch =
                 appointmentService.createBatch(
@@ -154,6 +154,42 @@ class AppointmentBatchTest {
                                 List.of(new BatchAppointmentSlotRequest(serviceId, start, null))));
 
         assertThat(batch.appointments()).hasSize(1);
-        assertThat(batch.confirmation()).isNull();
+        assertThat(batch.confirmation()).isNotNull();
+        assertThat(batch.confirmation().sent()).isFalse();
+        assertThat(batch.confirmation().mode()).isEqualTo("preview");
+        assertThat(batch.confirmation().message()).contains("Aline Batch");
+        assertThat(batch.confirmation().message()).contains("01/06/2031 às 11:00");
+        assertThat(batch.appointments())
+                .allSatisfy(a -> assertThat(a.reminderSentAt()).isNull());
+    }
+
+    @Test
+    void sendAgendaAfterSaveUsesStubWithoutTouchingReminders() {
+        LocalDateTime first = LocalDateTime.of(2031, 7, 2, 14, 0);
+        LocalDateTime second = LocalDateTime.of(2031, 7, 9, 16, 30);
+
+        BatchAppointmentResponse batch =
+                appointmentService.createBatch(
+                        new BatchAppointmentRequest(
+                                clientId,
+                                null,
+                                false,
+                                List.of(
+                                        new BatchAppointmentSlotRequest(serviceId, first, null),
+                                        new BatchAppointmentSlotRequest(serviceId, second, null))));
+
+        List<Long> ids =
+                batch.appointments().stream().map(AppointmentResponse::id).toList();
+
+        var confirmation = appointmentService.sendAgenda(ids);
+        assertThat(confirmation.sent()).isTrue();
+        assertThat(confirmation.mode()).isEqualTo("stub");
+        assertThat(confirmation.message()).contains("02/07/2031 às 14:00");
+        assertThat(confirmation.message()).contains("09/07/2031 às 16:30");
+        assertThat(confirmation.appointmentIds()).containsExactlyElementsOf(ids);
+
+        for (Long id : ids) {
+            assertThat(appointmentService.get(id).reminderSentAt()).isNull();
+        }
     }
 }

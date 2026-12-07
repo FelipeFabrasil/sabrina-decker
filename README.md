@@ -106,12 +106,13 @@ Painel em `http://localhost:5173` (proxy `/api` → `:8080` no Vite).
 | GET | `/api/services/price-catalog.pdf` | JWT | PDF A4 “Tabela de valores” (serviços ativos) |
 | CRUD | `/api/clients` | JWT | Clientes |
 | GET/POST/PUT | `/api/appointments` | JWT | Agendamentos (criação/edição calcula `endsAt` pela duração do serviço e **bloqueia conflitos** com HTTP 409) |
-| POST | `/api/appointments/batch` | JWT | Cria vários horários para o mesmo cliente (conflito por slot + entre slots do lote) e envia **uma** confirmação WhatsApp com a lista |
+| POST | `/api/appointments/batch` | JWT | Cria vários horários para o mesmo cliente (conflito por slot + entre slots do lote). Com `sendConfirmation=false` devolve preview da mensagem WhatsApp sem enviar |
+| POST | `/api/appointments/send-agenda` | JWT | Envia (ou stub) a agenda WhatsApp com a lista de IDs já salvos — não altera `reminderSentAt` |
 | POST | `/api/appointments/check-conflict` | JWT | Pré-checagem de conflito (duração do serviço → intervalo) |
 | POST | `/api/appointments/{id}/cancel` | JWT | Cancelar |
 | POST | `/api/appointments/{id}/send-reminder` | JWT | Lembrete WhatsApp (manual; automático 24h antes via scheduler) |
 
-Agenda admin: vistas **dia / semana / mês**, criar e editar/mover pelo calendário. No formulário de novo agendamento dá para **adicionar vários horários** (mesmo cliente, serviço por linha) e, ao salvar, o backend envia uma confirmação WhatsApp listando datas/horários. Conflitos de horário sobrepostos são bloqueados no backend e avisados no formulário.
+Agenda admin: vistas **dia / semana / mês**, criar e editar/mover pelo calendário. O fluxo **Marcar horários** é colaborativo: calendário + lista clara de dias/horários escolhidos; depois de salvar, o próximo passo óbvio é **enviar a agenda no WhatsApp** (Evolution ou copiar / abrir no WhatsApp se estiver em stub). Conflitos de horário sobrepostos são bloqueados no backend e avisados no formulário.
 
 Com `EVOLUTION_ENABLED=false` (padrão), confirmação de lote e send-reminder **registram stub no log** — útil para testar o fluxo sem Evolution. Lembretes automáticos (~24h antes) continuam ativos em paralelo. O job automático usa a mesma regra: varre agendamentos `SCHEDULED` com `reminderSentAt` nulo cujo início está dentro de `REMINDER_HOURS_BEFORE`, envia (ou stub) e grava `reminderSentAt` para não duplicar. Reagendar limpa `reminderSentAt` para permitir novo lembrete.
 

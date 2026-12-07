@@ -7,7 +7,9 @@ import com.sabrinadecker.scheduling.web.dto.BatchAppointmentRequest;
 import com.sabrinadecker.scheduling.web.dto.BatchAppointmentResponse;
 import com.sabrinadecker.scheduling.web.dto.ConflictCheckRequest;
 import com.sabrinadecker.scheduling.web.dto.ConflictCheckResponse;
+import com.sabrinadecker.scheduling.web.dto.BatchConfirmationResponse;
 import com.sabrinadecker.scheduling.web.dto.ReminderResponse;
+import com.sabrinadecker.scheduling.web.dto.SendAgendaRequest;
 import jakarta.validation.Valid;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -45,6 +47,11 @@ public class AppointmentController {
     @ResponseStatus(HttpStatus.CREATED)
     public BatchAppointmentResponse createBatch(@Valid @RequestBody BatchAppointmentRequest request) {
         return appointmentService.createBatch(request);
+    }
+
+    @PostMapping("/send-agenda")
+    public BatchConfirmationResponse sendAgenda(@Valid @RequestBody SendAgendaRequest request) {
+        return appointmentService.sendAgenda(request.appointmentIds());
     }
 
     @GetMapping("/{id}")

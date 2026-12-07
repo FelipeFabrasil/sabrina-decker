@@ -144,12 +144,55 @@ public class AppointmentService {
             created.add(AppointmentResponse.from(appointmentRepository.save(appointment)));
         }
 
-        BatchConfirmationResponse confirmation = null;
+        BatchConfirmationResponse confirmation;
         if (request.shouldSendConfirmation()) {
             confirmation = sendBatchConfirmation(client, created);
+        } else {
+            // Preview only — UI can show the agenda text and send on the next step.
+            List<Long> ids = created.stream().map(AppointmentResponse::id).toList();
+            confirmation =
+                    new BatchConfirmationResponse(
+                            false,
+                            "preview",
+                            buildBatchConfirmationMessage(client.getName(), created),
+                            "Agenda salva. Envio WhatsApp pendente.",
+                            ids);
         }
 
         return new BatchAppointmentResponse(created, confirmation);
+    }
+
+    /**
+     * Sends (or stubs) one WhatsApp agenda message covering the given appointments.
+     * Does not touch {@code reminderSentAt} — 24h automatic reminders stay independent.
+     */
+    @Transactional(readOnly = true)
+    public BatchConfirmationResponse sendAgenda(List<Long> appointmentIds) {
+        if (appointmentIds == null || appointmentIds.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe ao menos um agendamento");
+        }
+
+        List<AppointmentResponse> appointments = new ArrayList<>(appointmentIds.size());
+        Long clientId = null;
+        for (Long id : appointmentIds) {
+            Appointment appointment = findOrThrow(id);
+            if (appointment.getStatus() != AppointmentStatus.SCHEDULED) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Só é possível enviar agenda de agendamentos ativos");
+            }
+            if (clientId == null) {
+                clientId = appointment.getClient().getId();
+            } else if (!clientId.equals(appointment.getClient().getId())) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Todos os horários devem ser da mesma cliente");
+            }
+            appointments.add(AppointmentResponse.from(appointment));
+        }
+
+        appointments.sort(Comparator.comparing(AppointmentResponse::startsAt));
+        Client client = clientService.findEntity(clientId);
+        return sendBatchConfirmation(client, appointments);
     }
 
     @Transactional

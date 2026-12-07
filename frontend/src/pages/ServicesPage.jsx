@@ -9,7 +9,7 @@ import {
   SkeletonList,
   StatusPill,
 } from '../components/ui'
-import { formatMoney, formatPriceCatalogText } from '../lib/format'
+import { copyText, formatMoney, formatPriceCatalogText } from '../lib/format'
 
 const emptyForm = {
   name: '',
@@ -17,23 +17,6 @@ const emptyForm = {
   durationMinutes: 60,
   price: '',
   active: true,
-}
-
-async function copyText(text) {
-  if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(text)
-    return
-  }
-  const area = document.createElement('textarea')
-  area.value = text
-  area.setAttribute('readonly', '')
-  area.style.position = 'fixed'
-  area.style.left = '-9999px'
-  document.body.appendChild(area)
-  area.select()
-  const ok = document.execCommand('copy')
-  area.remove()
-  if (!ok) throw new Error('Não foi possível copiar')
 }
 
 export default function ServicesPage() {

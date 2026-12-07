@@ -914,6 +914,23 @@ textarea.input {
   user-select: all;
 }
 
+.whatsapp-code-value.is-expired {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.whatsapp-code-ttl {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.whatsapp-code-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
 .whatsapp-phone-block,
 .whatsapp-qr-block {
   display: flex;

@@ -13,14 +13,23 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class WhatsAppConnectionService {
 
+    /** Reuse the same pairing code inside this window — avoid delete+recreate storms. */
+    static final long PAIRING_CACHE_TTL_MS = 50_000L;
+
     private final EvolutionWhatsAppClient whatsAppClient;
+    private final Object pairingLock = new Object();
+    private CachedPairing cachedPairing;
 
     public WhatsAppConnectionService(EvolutionWhatsAppClient whatsAppClient) {
         this.whatsAppClient = whatsAppClient;
     }
 
     public WhatsAppStatusResponse status() {
-        return toStatus(whatsAppClient.connectionState());
+        WhatsAppStatusResponse response = toStatus(whatsAppClient.connectionState());
+        if (response.connected()) {
+            clearPairingCache();
+        }
+        return response;
     }
 
     public WhatsAppQrResponse qr() {
@@ -32,18 +41,34 @@ public class WhatsAppConnectionService {
     }
 
     public WhatsAppQrResponse pairingCode(String phone) {
+        return pairingCode(phone, false);
+    }
+
+    public WhatsAppQrResponse pairingCode(String phone, boolean force) {
         try {
-            WhatsAppQrResponse response = toQr(whatsAppClient.fetchPairingCode(phone));
-            if (!response.connected()
-                    && (response.pairingCode() == null || response.pairingCode().isBlank())) {
-                // 422 — clear JSON for the UI; never 502 (that looks like a proxy failure).
-                throw new ResponseStatusException(
-                        HttpStatus.UNPROCESSABLE_ENTITY,
-                        response.detail() != null
-                                ? response.detail()
-                                : "Código de pareamento não disponível. Tente Gerar código de novo.");
+            String number = EvolutionWhatsAppClient.requireBrazilWhatsAppNumber(phone);
+            synchronized (pairingLock) {
+                long now = System.currentTimeMillis();
+                if (!force && cachedPairing != null && cachedPairing.validFor(number, now)) {
+                    return cachedPairing.response();
+                }
+
+                WhatsAppQrResponse response = toQr(whatsAppClient.fetchPairingCode(number));
+                if (response.connected()) {
+                    clearPairingCacheUnlocked();
+                    return response;
+                }
+                if (response.pairingCode() == null || response.pairingCode().isBlank()) {
+                    // 422 — clear JSON for the UI; never 502 (that looks like a proxy failure).
+                    throw new ResponseStatusException(
+                            HttpStatus.UNPROCESSABLE_ENTITY,
+                            response.detail() != null
+                                    ? response.detail()
+                                    : "Código de pareamento não disponível. Tente Gerar código de novo.");
+                }
+                cachedPairing = new CachedPairing(number, response, now);
+                return response;
             }
-            return response;
         } catch (IllegalArgumentException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
         } catch (EvolutionClientException ex) {
@@ -52,6 +77,7 @@ public class WhatsAppConnectionService {
     }
 
     public WhatsAppStatusResponse disconnect() {
+        clearPairingCache();
         try {
             return toStatus(whatsAppClient.logout());
         } catch (EvolutionClientException ex) {
@@ -60,10 +86,28 @@ public class WhatsAppConnectionService {
     }
 
     public WhatsAppQrResponse reconnect() {
+        clearPairingCache();
         try {
             return toQr(whatsAppClient.reconnect());
         } catch (EvolutionClientException ex) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, ex.getMessage(), ex);
+        }
+    }
+
+    void clearPairingCache() {
+        synchronized (pairingLock) {
+            clearPairingCacheUnlocked();
+        }
+    }
+
+    private void clearPairingCacheUnlocked() {
+        cachedPairing = null;
+    }
+
+    /** Package-visible for tests. */
+    CachedPairing cachedPairing() {
+        synchronized (pairingLock) {
+            return cachedPairing;
         }
     }
 
@@ -92,5 +136,15 @@ public class WhatsAppConnectionService {
                 snapshot.qrBase64(),
                 snapshot.pairingCode(),
                 snapshot.detail());
+    }
+
+    record CachedPairing(String phone, WhatsAppQrResponse response, long issuedAtMs) {
+        boolean validFor(String phoneDigits, long nowMs) {
+            return phone.equals(phoneDigits)
+                    && response != null
+                    && response.pairingCode() != null
+                    && !response.pairingCode().isBlank()
+                    && nowMs - issuedAtMs < PAIRING_CACHE_TTL_MS;
+        }
     }
 }

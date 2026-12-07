@@ -122,8 +122,11 @@ const server = http.createServer((req, res) => {
     })
     req.on('end', () => {
       let phone = ''
+      let force = false
       try {
-        phone = JSON.parse(body || '{}').phone || ''
+        const parsed = JSON.parse(body || '{}')
+        phone = parsed.phone || ''
+        force = Boolean(parsed.force)
       } catch {
         phone = ''
       }
@@ -143,6 +146,8 @@ const server = http.createServer((req, res) => {
           detail: 'WhatsApp já conectado',
         })
       }
+      // Stable code unless force — mirrors backend ~50s cache.
+      const pairingCode = force ? 'NEWCODE1' : 'SABR1NA8'
       return json(res, 200, {
         configured: true,
         connected: false,
@@ -150,7 +155,7 @@ const server = http.createServer((req, res) => {
         state: 'connecting',
         instance: 'sabrina-decker',
         qrBase64: null,
-        pairingCode: 'SABR1NA8',
+        pairingCode,
         detail: null,
       })
     })

@@ -6,4 +6,5 @@ public record WhatsAppStatusResponse(
         String status,
         String state,
         String instance,
-        String detail) {}
+        String detail,
+        String phone) {}

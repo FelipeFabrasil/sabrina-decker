@@ -47,11 +47,73 @@ class EvolutionWhatsAppClientTest {
                         withSuccess(
                                 "{\"instance\":{\"instanceName\":\"sabrina-decker\",\"state\":\"open\"}}",
                                 MediaType.APPLICATION_JSON));
+        server.expect(
+                        requestTo(
+                                "http://evolution.test/instance/fetchInstances?instanceName=sabrina-decker"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(
+                        withSuccess(
+                                "[{\"ownerJid\":\"5511987654321:12@s.whatsapp.net\"}]",
+                                MediaType.APPLICATION_JSON));
 
         EvolutionWhatsAppClient.ConnectionSnapshot snapshot = client.connectionState();
         assertThat(snapshot.connected()).isTrue();
         assertThat(snapshot.statusLabel()).isEqualTo("conectado");
+        assertThat(snapshot.phone()).isEqualTo("5511987654321");
         server.verify();
+    }
+
+    @Test
+    void fetchQrWithoutForceLeavesOpenSessionAlone() {
+        server.expect(requestTo("http://evolution.test/instance/connectionState/sabrina-decker"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(
+                        withSuccess(
+                                "{\"instance\":{\"instanceName\":\"sabrina-decker\",\"state\":\"open\"}}",
+                                MediaType.APPLICATION_JSON));
+        server.expect(
+                        requestTo(
+                                "http://evolution.test/instance/fetchInstances?instanceName=sabrina-decker"))
+                .andRespond(
+                        withSuccess(
+                                "[{\"ownerJid\":\"5511987654321:12@s.whatsapp.net\"}]",
+                                MediaType.APPLICATION_JSON));
+
+        EvolutionWhatsAppClient.QrSnapshot qr = client.fetchQr(false);
+        assertThat(qr.state()).isEqualTo("open");
+        assertThat(qr.detail()).contains("já conectado");
+        server.verify();
+    }
+
+    @Test
+    void fetchPairingCodeWithoutForceLeavesOpenSessionAlone() {
+        server.expect(requestTo("http://evolution.test/instance/connectionState/sabrina-decker"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(
+                        withSuccess(
+                                "{\"instance\":{\"instanceName\":\"sabrina-decker\",\"state\":\"open\"}}",
+                                MediaType.APPLICATION_JSON));
+        server.expect(
+                        requestTo(
+                                "http://evolution.test/instance/fetchInstances?instanceName=sabrina-decker"))
+                .andRespond(
+                        withSuccess(
+                                "[{\"ownerJid\":\"5511987654321:12@s.whatsapp.net\"}]",
+                                MediaType.APPLICATION_JSON));
+
+        EvolutionWhatsAppClient.QrSnapshot qr = client.fetchPairingCode("11987654321", false);
+        assertThat(qr.state()).isEqualTo("open");
+        assertThat(qr.pairingCode()).isNull();
+        server.verify();
+    }
+
+    @Test
+    void extractOwnerPhoneFromJid() {
+        ObjectMapper mapper = new ObjectMapper();
+        ObjectNode row = mapper.createObjectNode();
+        row.put("ownerJid", "5511999887766:1@s.whatsapp.net");
+        assertThat(EvolutionWhatsAppClient.extractOwnerPhone(mapper.createArrayNode().add(row)))
+                .isEqualTo("5511999887766");
     }
 
     @Test
@@ -71,12 +133,8 @@ class EvolutionWhatsAppClientTest {
 
     @Test
     void fetchQrReturnsBase64FromConnect() {
-        server.expect(requestTo("http://evolution.test/instance/connectionState/sabrina-decker"))
-                .andExpect(method(HttpMethod.GET))
-                .andRespond(
-                        withSuccess(
-                                "{\"instance\":{\"instanceName\":\"sabrina-decker\",\"state\":\"close\"}}",
-                                MediaType.APPLICATION_JSON));
+        expectStateClose();
+        expectStateClose(); // connect() re-checks state
         server.expect(requestTo("http://evolution.test/instance/connect/sabrina-decker"))
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(
@@ -162,20 +220,13 @@ class EvolutionWhatsAppClientTest {
 
     @Test
     void restartUsesPostNotPut() {
-        server.expect(requestTo("http://evolution.test/instance/connectionState/sabrina-decker"))
-                .andRespond(
-                        withSuccess(
-                                "{\"instance\":{\"instanceName\":\"sabrina-decker\",\"state\":\"close\"}}",
-                                MediaType.APPLICATION_JSON));
+        expectStateClose();
         // reconnect path when not open/missing → tryRestart POST
         server.expect(requestTo("http://evolution.test/instance/restart/sabrina-decker"))
                 .andExpect(method(HttpMethod.POST))
                 .andRespond(withSuccess("{}", MediaType.APPLICATION_JSON));
-        server.expect(requestTo("http://evolution.test/instance/connectionState/sabrina-decker"))
-                .andRespond(
-                        withSuccess(
-                                "{\"instance\":{\"instanceName\":\"sabrina-decker\",\"state\":\"close\"}}",
-                                MediaType.APPLICATION_JSON));
+        expectStateClose(); // fetchQr
+        expectStateClose(); // connect
         server.expect(requestTo("http://evolution.test/instance/connect/sabrina-decker"))
                 .andRespond(
                         withSuccess(

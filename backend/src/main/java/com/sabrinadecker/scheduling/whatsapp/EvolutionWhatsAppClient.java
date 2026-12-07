@@ -106,27 +106,54 @@ public class EvolutionWhatsAppClient {
                             .retrieve()
                             .body(JsonNode.class);
             String state = readState(body);
-            return new ConnectionSnapshot(true, true, state, properties.getInstance(), null);
+            String phone = "open".equalsIgnoreCase(state) ? resolveOwnerPhone() : null;
+            return new ConnectionSnapshot(true, true, state, properties.getInstance(), null, phone);
         } catch (RestClientResponseException ex) {
             if (ex.getStatusCode().value() == 404) {
                 return new ConnectionSnapshot(
-                        true, true, "missing", properties.getInstance(), "Instância ainda não criada");
+                        true,
+                        true,
+                        "missing",
+                        properties.getInstance(),
+                        "Instância ainda não criada",
+                        null);
             }
             log.warn("connectionState failed: {}", ex.getMessage());
             return new ConnectionSnapshot(
-                    true, true, "error", properties.getInstance(), shortMessage(ex));
+                    true, true, "error", properties.getInstance(), shortMessage(ex), null);
         } catch (RestClientException ex) {
             log.warn("connectionState unreachable: {}", ex.getMessage());
             return new ConnectionSnapshot(
-                    true, false, "unreachable", properties.getInstance(), shortMessage(ex));
+                    true, false, "unreachable", properties.getInstance(), shortMessage(ex), null);
         }
     }
 
     /**
      * Ensures the configured instance exists, then returns QR payload when not yet connected.
-     * Never creates or mutates any other instance name.
+     * Never creates or mutates any other instance name. Pass {@code force=true} only after the
+     * owner confirms replacing an already-open session.
      */
     public QrSnapshot fetchQr() {
+        return fetchQr(false);
+    }
+
+    public QrSnapshot fetchQr(boolean force) {
+        if (!properties.isConfigured()) {
+            return QrSnapshot.unconfigured();
+        }
+        ConnectionSnapshot state = connectionState();
+        if (state.connected()) {
+            if (!force) {
+                return new QrSnapshot(
+                        true,
+                        "open",
+                        properties.getInstance(),
+                        null,
+                        null,
+                        "WhatsApp já conectado");
+            }
+            logout();
+        }
         return connect(null);
     }
 
@@ -137,9 +164,14 @@ public class EvolutionWhatsAppClient {
      * <strong>create</strong> time. We delete only {@link EvolutionProperties#getInstance()} and
      * recreate with {@code number}, {@code qrcode:false}, {@code WHATSAPP-BAILEYS}, then call {@code
      * connect?number=} at most twice (fast — avoids proxy timeouts). Never treats the QR {@code
-     * code} (e.g. {@code 2@…}) as the pairing code.
+     * code} (e.g. {@code 2@…}) as the pairing code. Never deletes an open session unless {@code
+     * force=true}.
      */
     public QrSnapshot fetchPairingCode(String phone) {
+        return fetchPairingCode(phone, false);
+    }
+
+    public QrSnapshot fetchPairingCode(String phone, boolean force) {
         String number = requireBrazilWhatsAppNumber(phone);
         if (!properties.isConfigured()) {
             return QrSnapshot.unconfigured();
@@ -147,13 +179,16 @@ public class EvolutionWhatsAppClient {
 
         ConnectionSnapshot state = connectionState();
         if (state.connected()) {
-            return new QrSnapshot(
-                    true,
-                    "open",
-                    properties.getInstance(),
-                    null,
-                    null,
-                    "WhatsApp já conectado");
+            if (!force) {
+                return new QrSnapshot(
+                        true,
+                        "open",
+                        properties.getInstance(),
+                        null,
+                        null,
+                        "WhatsApp já conectado");
+            }
+            logout();
         }
 
         // Stale sessions return pairingCode:null forever — recreate this instance only.
@@ -561,6 +596,59 @@ public class EvolutionWhatsAppClient {
         return null;
     }
 
+    /** Best-effort owner number for the open session (never throws). */
+    private String resolveOwnerPhone() {
+        try {
+            JsonNode body =
+                    client()
+                            .get()
+                            .uri(uriBuilder ->
+                                    uriBuilder
+                                            .path("/instance/fetchInstances")
+                                            .queryParam("instanceName", properties.getInstance())
+                                            .build())
+                            .retrieve()
+                            .body(JsonNode.class);
+            return extractOwnerPhone(body);
+        } catch (RestClientException ex) {
+            log.debug("owner phone lookup skipped: {}", ex.getMessage());
+            return null;
+        }
+    }
+
+    /** Package-visible for unit tests. */
+    static String extractOwnerPhone(JsonNode body) {
+        if (body == null || body.isNull() || body.isMissingNode()) {
+            return null;
+        }
+        if (body.isArray()) {
+            if (body.isEmpty()) {
+                return null;
+            }
+            return extractOwnerPhone(body.get(0));
+        }
+        for (String key : new String[] {"ownerJid", "owner", "wuid", "number", "phone"}) {
+            String digits = digitsFromJid(textOrNull(body, key));
+            if (digits != null) {
+                return digits;
+            }
+        }
+        if (body.has("instance")) {
+            return extractOwnerPhone(body.get("instance"));
+        }
+        return null;
+    }
+
+    static String digitsFromJid(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String local = raw.split("@", 2)[0];
+        String beforeDevice = local.split(":", 2)[0];
+        String digits = beforeDevice.replaceAll("\\D", "");
+        return digits.length() >= 10 ? digits : null;
+    }
+
     private static String extractQrBase64(JsonNode node) {
         if (node == null || node.isMissingNode() || node.isNull()) {
             return null;
@@ -626,7 +714,8 @@ public class EvolutionWhatsAppClient {
             boolean reachable,
             String state,
             String instance,
-            String detail) {
+            String detail,
+            String phone) {
 
         public static ConnectionSnapshot unconfigured() {
             return new ConnectionSnapshot(
@@ -634,7 +723,8 @@ public class EvolutionWhatsAppClient {
                     false,
                     "disabled",
                     null,
-                    "Evolution API não configurada neste ambiente");
+                    "Evolution API não configurada neste ambiente",
+                    null);
         }
 
         public boolean connected() {

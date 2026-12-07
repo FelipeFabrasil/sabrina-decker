@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -26,14 +27,20 @@ public class WhatsAppController {
         return whatsAppConnectionService.status();
     }
 
+    /**
+     * QR connect. Without {@code force}, an already-open session is left alone. Pass {@code
+     * force=true} only after the owner confirms replacing the current WhatsApp.
+     */
     @GetMapping("/qr")
-    public WhatsAppQrResponse qr() {
-        return whatsAppConnectionService.qr();
+    public WhatsAppQrResponse qr(
+            @RequestParam(name = "force", defaultValue = "false") boolean force) {
+        return whatsAppConnectionService.qr(force);
     }
 
     /**
      * Same-phone pairing: Evolution connect with {@code number} → 8-char code. Pass {@code
-     * force:true} only when the owner asks for a new code; otherwise a recent code (~50s) is reused.
+     * force:true} to replace a cached code or an already-connected session (after UI confirm);
+     * otherwise a recent code (~50s) is reused and open sessions are not deleted.
      */
     @PostMapping("/pairing-code")
     public WhatsAppQrResponse pairingCode(@Valid @RequestBody WhatsAppPairingRequest request) {

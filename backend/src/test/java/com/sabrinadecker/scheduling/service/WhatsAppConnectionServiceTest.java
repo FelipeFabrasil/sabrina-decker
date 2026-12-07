@@ -53,4 +53,17 @@ class WhatsAppConnectionServiceTest {
         assertThat(response.qrBase64()).startsWith("data:image/png;base64,");
         verify(whatsAppClient).fetchQr();
     }
+
+    @Test
+    void pairingCodeMapsEightCharCode() {
+        when(whatsAppClient.fetchPairingCode("11987654321"))
+                .thenReturn(
+                        new QrSnapshot(
+                                true, "connecting", "sabrina-decker", null, "WZYEH1YY", null));
+
+        WhatsAppQrResponse response = service.pairingCode("11987654321");
+        assertThat(response.pairingCode()).isEqualTo("WZYEH1YY");
+        assertThat(response.connected()).isFalse();
+        verify(whatsAppClient).fetchPairingCode("11987654321");
+    }
 }

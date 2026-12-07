@@ -129,9 +129,10 @@ Painel em `http://localhost:5173` (proxy `/api` → `:8080` no Vite).
 | POST | `/api/appointments/{id}/cancel` | JWT | Cancelar |
 | POST | `/api/appointments/{id}/send-reminder` | JWT | Lembrete WhatsApp (manual; automático 24h antes via scheduler) |
 | GET | `/api/whatsapp/status` | JWT | Status da instância Evolution (`conectado` / `desconectado`) |
-| GET | `/api/whatsapp/qr` | JWT | QR / pairing (proxy; API key só no servidor) |
+| GET | `/api/whatsapp/qr` | JWT | QR (proxy; API key só no servidor) |
+| POST | `/api/whatsapp/pairing-code` | JWT | Código de 8 chars via Evolution `connect?number=` (mesmo celular) |
 | POST | `/api/whatsapp/disconnect` | JWT | Desconecta a instância `EVOLUTION_INSTANCE` |
-| POST | `/api/whatsapp/reconnect` | JWT | Logout + novo QR da mesma instância |
+| POST | `/api/whatsapp/reconnect` | JWT | Logout + recomeça pareamento da mesma instância |
 
 Agenda admin: vistas **dia / semana / mês**, criar e editar/mover pelo calendário. O fluxo **Marcar horários** é colaborativo: calendário + lista clara de dias/horários escolhidos; depois de salvar, o próximo passo óbvio é **enviar a agenda no WhatsApp** (Evolution ou copiar / abrir no WhatsApp se estiver em stub). Conflitos de horário sobrepostos são bloqueados no backend e avisados no formulário.
 

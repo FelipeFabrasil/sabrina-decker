@@ -31,6 +31,16 @@ public class WhatsAppConnectionService {
         }
     }
 
+    public WhatsAppQrResponse pairingCode(String phone) {
+        try {
+            return toQr(whatsAppClient.fetchPairingCode(phone));
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+        } catch (EvolutionClientException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, ex.getMessage(), ex);
+        }
+    }
+
     public WhatsAppStatusResponse disconnect() {
         try {
             return toStatus(whatsAppClient.logout());

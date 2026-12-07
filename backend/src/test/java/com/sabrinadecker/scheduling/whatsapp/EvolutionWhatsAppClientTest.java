@@ -99,4 +99,34 @@ class EvolutionWhatsAppClientTest {
         client.connectionState();
         server.verify();
     }
+
+    @Test
+    void fetchPairingCodeUsesNumberQueryParam() {
+        server.expect(requestTo("http://evolution.test/instance/connectionState/sabrina-decker"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(
+                        withSuccess(
+                                "{\"instance\":{\"instanceName\":\"sabrina-decker\",\"state\":\"close\"}}",
+                                MediaType.APPLICATION_JSON));
+        server.expect(requestTo("http://evolution.test/instance/connect/sabrina-decker?number=5511987654321"))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header("apikey", "test-key"))
+                .andRespond(
+                        withSuccess(
+                                "{\"pairingCode\":\"WZYEH1YY\",\"count\":1}",
+                                MediaType.APPLICATION_JSON));
+
+        EvolutionWhatsAppClient.QrSnapshot qr = client.fetchPairingCode("11987654321");
+        assertThat(qr.pairingCode()).isEqualTo("WZYEH1YY");
+        assertThat(qr.qrBase64()).isNull();
+        server.verify();
+    }
+
+    @Test
+    void requireBrazilWhatsAppNumberNormalizesDdd() {
+        assertThat(EvolutionWhatsAppClient.requireBrazilWhatsAppNumber("(11) 98765-4321"))
+                .isEqualTo("5511987654321");
+        assertThat(EvolutionWhatsAppClient.requireBrazilWhatsAppNumber("5511987654321"))
+                .isEqualTo("5511987654321");
+    }
 }

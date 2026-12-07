@@ -115,6 +115,48 @@ const server = http.createServer((req, res) => {
     return json(res, 200, qrBody())
   }
 
+  if (url === '/api/whatsapp/pairing-code' && req.method === 'POST') {
+    let body = ''
+    req.on('data', (chunk) => {
+      body += chunk
+    })
+    req.on('end', () => {
+      let phone = ''
+      try {
+        phone = JSON.parse(body || '{}').phone || ''
+      } catch {
+        phone = ''
+      }
+      const digits = String(phone).replace(/\D/g, '')
+      if (!(digits.length === 12 || digits.length === 13 || digits.length === 10 || digits.length === 11)) {
+        return json(res, 400, { error: 'Número inválido. Use DDD + número (ex.: 11987654321)' })
+      }
+      if (connected) {
+        return json(res, 200, {
+          configured: true,
+          connected: true,
+          status: 'conectado',
+          state: 'open',
+          instance: 'sabrina-decker',
+          qrBase64: null,
+          pairingCode: null,
+          detail: 'WhatsApp já conectado',
+        })
+      }
+      return json(res, 200, {
+        configured: true,
+        connected: false,
+        status: 'desconectado',
+        state: 'connecting',
+        instance: 'sabrina-decker',
+        qrBase64: null,
+        pairingCode: 'SABR1NA8',
+        detail: null,
+      })
+    })
+    return
+  }
+
   if (url === '/api/whatsapp/disconnect' && req.method === 'POST') {
     connected = false
     return json(res, 200, statusBody())

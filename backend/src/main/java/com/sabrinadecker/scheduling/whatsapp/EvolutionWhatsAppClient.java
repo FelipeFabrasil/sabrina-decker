@@ -110,6 +110,19 @@ public class EvolutionWhatsAppClient {
      * Never creates or mutates any other instance name.
      */
     public QrSnapshot fetchQr() {
+        return connect(null);
+    }
+
+    /**
+     * Requests an 8-character phone pairing code from Evolution ({@code /instance/connect?number=}).
+     * For same-device pairing when the owner cannot scan a QR on the phone she is using.
+     */
+    public QrSnapshot fetchPairingCode(String phone) {
+        String number = requireBrazilWhatsAppNumber(phone);
+        return connect(number);
+    }
+
+    private QrSnapshot connect(String numberOrNull) {
         if (!properties.isConfigured()) {
             return QrSnapshot.unconfigured();
         }
@@ -129,11 +142,20 @@ public class EvolutionWhatsAppClient {
             createInstance();
         }
 
+        boolean phonePairing = numberOrNull != null && !numberOrNull.isBlank();
         try {
             JsonNode body =
                     client()
                             .get()
-                            .uri("/instance/connect/" + properties.getInstance())
+                            .uri(uriBuilder -> {
+                                var builder =
+                                        uriBuilder.path(
+                                                "/instance/connect/" + properties.getInstance());
+                                if (phonePairing) {
+                                    builder.queryParam("number", numberOrNull);
+                                }
+                                return builder.build();
+                            })
                             .retrieve()
                             .body(JsonNode.class);
 
@@ -150,14 +172,30 @@ public class EvolutionWhatsAppClient {
 
             String base64 = extractQrBase64(body);
             String pairingCode = textOrNull(body, "pairingCode");
-            if (base64 == null && body != null && body.has("qrcode")) {
-                base64 = extractQrBase64(body.get("qrcode"));
+            if (body != null && body.has("qrcode")) {
+                if (base64 == null) {
+                    base64 = extractQrBase64(body.get("qrcode"));
+                }
                 if (pairingCode == null) {
                     pairingCode = textOrNull(body.get("qrcode"), "pairingCode");
                 }
             }
 
             String nextState = connectedState != null ? connectedState : "connecting";
+            if (phonePairing) {
+                if (pairingCode == null || pairingCode.isBlank()) {
+                    return new QrSnapshot(
+                            true,
+                            nextState,
+                            properties.getInstance(),
+                            null,
+                            null,
+                            "Código ainda não disponível — toque em Gerar código de novo em instantes");
+                }
+                return new QrSnapshot(
+                        true, nextState, properties.getInstance(), null, pairingCode, null);
+            }
+
             if (base64 == null && pairingCode == null) {
                 return new QrSnapshot(
                         true,
@@ -171,9 +209,29 @@ public class EvolutionWhatsAppClient {
             return new QrSnapshot(
                     true, nextState, properties.getInstance(), base64, pairingCode, null);
         } catch (RestClientException ex) {
-            log.error("fetchQr failed: {}", ex.getMessage());
-            throw new EvolutionClientException("Não foi possível obter o QR do WhatsApp", ex);
+            log.error("connect failed (phonePairing={}): {}", phonePairing, ex.getMessage());
+            throw new EvolutionClientException(
+                    phonePairing
+                            ? "Não foi possível obter o código de pareamento"
+                            : "Não foi possível obter o QR do WhatsApp",
+                    ex);
         }
+    }
+
+    /** Normalizes DDD+number (or already-prefixed 55…) into digits for Evolution. */
+    public static String requireBrazilWhatsAppNumber(String phone) {
+        if (phone == null || phone.isBlank()) {
+            throw new IllegalArgumentException("Informe o número do WhatsApp (DDD + número)");
+        }
+        String digits = phone.replaceAll("\\D", "");
+        if (digits.startsWith("55") && digits.length() >= 12 && digits.length() <= 13) {
+            return digits;
+        }
+        if (digits.length() == 10 || digits.length() == 11) {
+            return "55" + digits;
+        }
+        throw new IllegalArgumentException(
+                "Número inválido. Use DDD + número (ex.: 11987654321)");
     }
 
     public ConnectionSnapshot logout() {

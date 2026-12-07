@@ -216,10 +216,16 @@ A dona pareia pelo app (**Conta → Conectar WhatsApp** ou menu **WhatsApp**). O
 
 ### 7.2 No app (recomendado)
 
-1. Abra `https://SEU_DOMINIO` e faça login.
-2. Vá em **WhatsApp** (ou Conta → **Conectar WhatsApp**).
-3. Escaneie o QR no celular: **WhatsApp → Aparelhos conectados → Conectar um aparelho**.
-4. Espere o status **Conectado**. Teste **Enviar agenda** / **Enviar lembrete**.
+Link direto (após login): `https://SEU_DOMINIO/whatsapp` (se não estiver logada, o login volta para essa tela).
+
+**No celular (preferido — mesmo aparelho):**
+
+1. Abra o link → **Conectar pelo celular (código)**.
+2. Digite o WhatsApp (DDD + número) → **Gerar código**.
+3. No WhatsApp: **Aparelhos conectados → Conectar um aparelho → Conectar com número de telefone** → digite o código de 8 caracteres.
+4. Espere **Conectado**.
+
+**No computador (alternativa):** aba **QR no computador** → escaneie com o celular.
 
 ### 7.3 Fallback CLI (só se a tela falhar)
 

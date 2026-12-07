@@ -1,5 +1,6 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './AuthContext'
+import { loginPathFor } from './lib/authRedirect'
 import AccountPage from './pages/AccountPage'
 import AdminLayout from './pages/AdminLayout'
 import AppointmentFormPage from './pages/AppointmentFormPage'
@@ -12,8 +13,10 @@ import WhatsAppConnectPage from './pages/WhatsAppConnectPage'
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated } = useAuth()
+  const location = useLocation()
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />
+    const target = `${location.pathname}${location.search || ''}`
+    return <Navigate to={loginPathFor(target)} replace />
   }
   return children
 }

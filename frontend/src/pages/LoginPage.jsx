@@ -1,14 +1,17 @@
 import { useState } from 'react'
-import { Navigate } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router-dom'
 import { BrandMark } from '../components/BrandMark'
 import { PasswordField } from '../components/PasswordField'
 import { Alert, Button, Field } from '../components/ui'
 import { useAuth } from '../AuthContext'
+import { safeNextPath } from '../lib/authRedirect'
 
 const DEFAULT_USERNAME = 'Sabrina Decker'
 
 export default function LoginPage() {
   const { isAuthenticated, login, setupPassword, resetPassword, checkPasswordStatus } = useAuth()
+  const [searchParams] = useSearchParams()
+  const afterLogin = safeNextPath(searchParams.get('next'), '/')
   const [step, setStep] = useState('username') // username | login | setup | reset
   const [username, setUsername] = useState(DEFAULT_USERNAME)
   const [password, setPassword] = useState('')
@@ -18,7 +21,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false)
 
   if (isAuthenticated) {
-    return <Navigate to="/" replace />
+    return <Navigate to={afterLogin} replace />
   }
 
   function clearSecrets() {

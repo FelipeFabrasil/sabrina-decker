@@ -35,6 +35,7 @@ html,
 body,
 #root {
   min-height: 100%;
+  min-height: 100dvh;
 }
 
 html {
@@ -154,6 +155,7 @@ a {
 .app-frame {
   display: flex;
   min-height: 100vh;
+  min-height: 100dvh;
   flex-direction: column;
 }
 
@@ -164,7 +166,9 @@ a {
   border-bottom: 1px solid var(--line);
   background: color-mix(in srgb, var(--bg) 92%, transparent);
   backdrop-filter: blur(10px);
-  padding: 12px 16px;
+  padding: calc(12px + env(safe-area-inset-top, 0px))
+    calc(16px + env(safe-area-inset-right, 0px)) 12px
+    calc(16px + env(safe-area-inset-left, 0px));
 }
 
 .app-header-inner,
@@ -183,16 +187,22 @@ a {
 
 .app-main {
   flex: 1;
-  padding: 28px 16px 40px;
+  padding: 28px calc(16px + env(safe-area-inset-right, 0px))
+    calc(40px + env(safe-area-inset-bottom, 0px))
+    calc(16px + env(safe-area-inset-left, 0px));
 }
 
 @media (min-width: 768px) {
   .app-header {
-    padding: 12px 32px;
+    padding: calc(12px + env(safe-area-inset-top, 0px))
+      calc(32px + env(safe-area-inset-right, 0px)) 12px
+      calc(32px + env(safe-area-inset-left, 0px));
   }
 
   .app-main {
-    padding: 40px 40px 48px;
+    padding: 40px calc(40px + env(safe-area-inset-right, 0px))
+      calc(48px + env(safe-area-inset-bottom, 0px))
+      calc(40px + env(safe-area-inset-left, 0px));
   }
 }
 
@@ -692,10 +702,14 @@ textarea.input {
 .login-page {
   position: relative;
   min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
   place-items: center;
   overflow: hidden;
-  padding: 40px 16px;
+  padding: calc(40px + env(safe-area-inset-top, 0px))
+    calc(16px + env(safe-area-inset-right, 0px))
+    calc(40px + env(safe-area-inset-bottom, 0px))
+    calc(16px + env(safe-area-inset-left, 0px));
 }
 
 .login-page::before {

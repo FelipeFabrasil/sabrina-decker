@@ -45,6 +45,13 @@ public class DataSeeder implements CommandLineRunner {
     @Value("${app.owner.name}")
     private String ownerName;
 
+    /** Second admin (developer). Blank skips the extra user. */
+    @Value("${app.owner.dev-username:}")
+    private String devUsername;
+
+    @Value("${app.owner.dev-name:}")
+    private String devName;
+
     public DataSeeder(
             OwnerUserRepository ownerUserRepository,
             ServiceOfferingRepository serviceOfferingRepository,
@@ -57,6 +64,7 @@ public class DataSeeder implements CommandLineRunner {
     @Override
     public void run(String... args) {
         seedOwner();
+        seedDevOwner();
         seedServices();
     }
 
@@ -125,6 +133,45 @@ public class DataSeeder implements CommandLineRunner {
         ownerUserRepository.save(owner);
         log.info(
                 "Owner account seeded without password (first access with invite): {}", username);
+    }
+
+    /**
+     * Extra admin for the developer to reproduce issues without using Sabrina's row.
+     * Idempotent: never updates password_hash / must_change_password of an existing user.
+     */
+    private void seedDevOwner() {
+        String username = normalizeUsername(devUsername);
+        if (username.isBlank()) {
+            return;
+        }
+
+        String owner = normalizeUsername(ownerUsername);
+        if (!owner.isBlank() && username.equalsIgnoreCase(owner)) {
+            log.warn("DEV_USERNAME equals OWNER_USERNAME; skipping extra admin seed");
+            return;
+        }
+
+        Optional<OwnerUser> existing = ownerUserRepository.findByUsernameIgnoreCase(username);
+        if (existing.isPresent()) {
+            OwnerUser user = existing.get();
+            String displayName =
+                    (devName == null || devName.isBlank()) ? username : devName.trim();
+            if (!displayName.equals(user.getName())) {
+                user.setName(displayName);
+                ownerUserRepository.save(user);
+                log.info("Dev owner name updated to: {}", displayName);
+            }
+            return;
+        }
+
+        OwnerUser user = new OwnerUser();
+        user.setUsername(username);
+        user.setName((devName == null || devName.isBlank()) ? username : devName.trim());
+        user.setPasswordHash(null);
+        user.setMustChangePassword(true);
+        ownerUserRepository.save(user);
+        log.info(
+                "Dev owner seeded without password (first access with invite): {}", username);
     }
 
     private static String normalizeUsername(String username) {

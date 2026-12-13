@@ -137,13 +137,16 @@ Preencha **obrigatoriamente**:
 | `POSTGRES_PASSWORD` | senha forte só do banco do app |
 | `JWT_SECRET` | `openssl rand -hex 32` |
 | `OWNER_USERNAME` | `Sabrina Decker` (usuário de login da dona) |
-| `OWNER_INVITE_CODE` | `openssl rand -hex 16` — código do 1º acesso / “esqueci a senha” |
+| `DEV_USERNAME` | `Felipe Fabrasil` (segundo admin, seed sem senha). Vazio = não cria |
+| `OWNER_INVITE_CODE` | `openssl rand -hex 16` — código do 1º acesso / “esqueci a senha” (por username) |
 | `CORS_ALLOWED_ORIGINS` | `https://agenda.seudominio.com.br` |
 | `EVOLUTION_API_KEY` | `openssl rand -hex 32` |
 | `EVOLUTION_POSTGRES_PASSWORD` | senha forte (só rede Docker) |
 | `EVOLUTION_INSTANCE` | `sabrina-decker` (**não** reutilizar a da Carol) |
 
-**Não** defina `OWNER_PASSWORD` como senha permanente. O seed cria a dona **sem senha**; no primeiro acesso ela usa `OWNER_INVITE_CODE` e escolhe a senha. O mesmo código serve para **Esqueci minha senha** na tela de login. Logada, ela pode trocar em **Conta**.
+**Não** defina `OWNER_PASSWORD` como senha permanente. O seed cria a dona **sem senha**; no primeiro acesso ela usa `OWNER_INVITE_CODE` e escolhe a senha. O mesmo código serve para **Esqueci minha senha** na tela de login (informa o username da conta). Logada, ela pode trocar em **Conta**.
+
+O seed também cria um segundo admin (`DEV_USERNAME`, padrão `Felipe Fabrasil`) **sem senha** e sem alterar a linha da Sabrina. Primeiro acesso: na tela de login, troque o usuário para esse nome → código de convite → criar senha.
 
 `EVOLUTION_BASE_URL` e `EVOLUTION_SERVER_URL` já apontam para `http://evolution-api:8081` (rede interna). Não precisa publicar a Evolution na internet.
 
@@ -305,7 +308,38 @@ docker compose -f docker-compose.prod.yml logs -f --tail=100 api web evolution-a
 
 # atualizar código
 git pull
-docker compose -f docker-compose.prod.yml up -d --build
+
+# VPS atual (nginx temporário sabrina-web-tmp): rebuild só da API, sem Caddy
+docker compose -f docker-compose.prod.yml up -d --build --force-recreate api
+docker restart sabrina-web-tmp
+
+# Se o frontend mudou, rebuild da web e recrie o tmp (não subir Caddy):
+# docker compose -f docker-compose.prod.yml up -d --build --force-recreate web
+# docker rm -f sabrina-web-tmp
+# docker compose -f docker-compose.prod.yml run -d --name sabrina-web-tmp \
+#   -p 8088:80 --network sabrina-net web
+
+# Stack completa com Caddy (quando o cutover HTTPS estiver ativo):
+# docker compose -f docker-compose.prod.yml up -d --build
+
+# Conferir usuários admin (só leitura)
+docker compose -f docker-compose.prod.yml exec -T postgres \
+  psql -U sabrina -d sabrina_decker -c \
+  "SELECT id, username, name,
+          (password_hash IS NULL) AS sem_senha,
+          must_change_password
+     FROM owner_users
+    ORDER BY id;"
+
+# Fallback se o seed não criou o segundo admin (não mexe na Sabrina; sem senha)
+docker compose -f docker-compose.prod.yml exec -T postgres \
+  psql -U sabrina -d sabrina_decker -v ON_ERROR_STOP=1 -c \
+  "INSERT INTO owner_users (username, name, password_hash, must_change_password, created_at)
+   SELECT 'Felipe Fabrasil', 'Felipe Fabrasil', NULL, TRUE, NOW()
+    WHERE NOT EXISTS (
+      SELECT 1 FROM owner_users
+       WHERE lower(username) = lower('Felipe Fabrasil')
+    );"
 
 # backup rápido do Postgres do app
 docker compose -f docker-compose.prod.yml exec -T postgres \

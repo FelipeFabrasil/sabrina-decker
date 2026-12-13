@@ -124,6 +124,10 @@ export default function LoginPage() {
 
         {step === 'username' ? (
           <form onSubmit={onContinueUsername} className="login-form">
+            <p className="login-hint">
+              Cada pessoa entra com o próprio usuário. Primeiro acesso e "esqueci a senha"
+              valem só para a conta informada.
+            </p>
             <Field label="Usuário">
               <input
                 className="input"

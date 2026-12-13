@@ -47,10 +47,10 @@ Primeiro acesso (seed sem senha fixa):
 
 | Campo | Valor |
 |-------|-------|
-| Usuário | `Sabrina Decker` (`OWNER_USERNAME`) |
+| Usuário | `Sabrina Decker` (`OWNER_USERNAME`) ou `Felipe Fabrasil` (`DEV_USERNAME`) |
 | Código de convite | `sabrina-primeira-senha` (`OWNER_INVITE_CODE`) |
 
-No primeiro login a dona cria a senha que quiser. Se esquecer depois: **Esqueci minha senha** na tela de login (mesmo código) ou **Conta → Alterar senha** quando logada.
+No primeiro login cada usuário informa **o próprio username** e cria a senha com o código de convite. Reset (**Esqueci minha senha**) também é por usuário: o convite só redefine a conta cujo nome foi informado. Logado, **Conta → Alterar senha**.
 
 Serviços seedados (tabela de valores oficial):
 
@@ -84,8 +84,10 @@ Painel em `http://localhost:5173` (proxy `/api` → `:8080` no Vite).
 |----------|-----------|---------|
 | `SERVER_PORT` | Porta HTTP | `8080` |
 | `OWNER_USERNAME` | Usuário de login da dona (seed) | `Sabrina Decker` |
-| `OWNER_INVITE_CODE` | Código do 1º acesso / redefinição | `sabrina-primeira-senha` |
-| `OWNER_NAME` | Nome exibido | `Sabrina Decker` |
+| `OWNER_INVITE_CODE` | Código do 1º acesso / redefinição (por username) | `sabrina-primeira-senha` |
+| `OWNER_NAME` | Nome exibido da dona | `Sabrina Decker` |
+| `DEV_USERNAME` | Segundo admin (desenvolvedor); vazio = não cria | `Felipe Fabrasil` |
+| `DEV_NAME` | Nome exibido do segundo admin | `Felipe Fabrasil` |
 | `OWNER_EMAIL` | Legado (só achar contas antigas sem username) | vazio |
 | `OWNER_PASSWORD` | Legado (só migra senha seed antiga) | `sabrina123` (dev) |
 | `JWT_SECRET` | Segredo HMAC JWT (≥32 chars) | valor de exemplo |

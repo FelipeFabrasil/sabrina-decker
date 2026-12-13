@@ -23,6 +23,8 @@ app:
     password: ""
     invite-code: test-invite-code
     name: Test Owner
+    dev-username: Felipe Fabrasil
+    dev-name: Felipe Fabrasil
   cors:
     allowed-origins: http://localhost:5173
   evolution:

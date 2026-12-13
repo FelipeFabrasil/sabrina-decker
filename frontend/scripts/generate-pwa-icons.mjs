@@ -1,69 +1,119 @@
 /**
- * Generates PWA PNG icons from a simple monogram SVG (blush rose palette).
- * Requires sharp (not a project dep): npm i --no-save sharp && npm run icons:generate
+ * Generates PWA PNG icons from the real Sabrina Decker Nails logo.
+ * Source: frontend/public/sabrina-decker-logo.jpg (circular mark used in admin/login).
+ *
+ * Requires sharp (not a runtime dep): npm i --no-save sharp && npm run icons:generate
+ *
+ * Bump ICON_VERSION when the artwork changes so iOS fetches a new apple-touch-icon URL.
  */
-import { writeFileSync, mkdirSync } from 'node:fs'
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
-const outDir = join(__dirname, '../public/icons')
+const publicDir = join(__dirname, '../public')
+const outDir = join(publicDir, 'icons')
 mkdirSync(outDir, { recursive: true })
 
-const accent = '#be4a6e'
-const blush = '#f0b8cb'
-const panel = '#fff8fb'
+/** Bump this to cache-bust apple-touch-icon / favicon URLs (iOS caches at add-to-home-screen). */
+const ICON_VERSION = '2'
 
-function iconSvg(size, { maskable = false } = {}) {
-  // Maskable: keep content in ~80% safe zone with soft blush padding
-  const pad = maskable ? size * 0.1 : 0
-  const inner = size - pad * 2
-  const cx = size / 2
-  const cy = size / 2
-  const r = maskable ? inner / 2 : size / 2
-  const fontSize = Math.round(inner * 0.52)
-  const strokeW = Math.max(2, Math.round(size * 0.012))
+const logoPath = join(publicDir, 'sabrina-decker-logo.jpg')
 
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
-  <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="${panel}"/>
-      <stop offset="55%" stop-color="#fdf2f7"/>
-      <stop offset="100%" stop-color="${blush}"/>
-    </linearGradient>
-    <linearGradient id="ring" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="${accent}"/>
-      <stop offset="100%" stop-color="#a63d5c"/>
-    </linearGradient>
-  </defs>
-  ${maskable ? `<rect width="${size}" height="${size}" fill="${blush}"/>` : ''}
-  <circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#bg)"/>
-  <circle cx="${cx}" cy="${cy}" r="${r - strokeW * 2.5}" fill="none" stroke="url(#ring)" stroke-width="${strokeW * 1.8}" opacity="0.85"/>
-  <text x="${cx}" y="${cy + fontSize * 0.36}" text-anchor="middle"
-    font-family="Georgia, 'Times New Roman', serif" font-size="${fontSize}"
-    font-weight="600" fill="${accent}">S</text>
-  <circle cx="${cx + inner * 0.22}" cy="${cy - inner * 0.28}" r="${Math.max(3, size * 0.035)}" fill="${accent}" opacity="0.35"/>
-</svg>`
+// Interior cream of the circular logo (sampled from the JPEG fill, not the white corners).
+const BG = { r: 254, g: 239, b: 234, alpha: 1 }
+
+function circleMask(size) {
+  const r = size / 2
+  return Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}">
+      <circle cx="${r}" cy="${r}" r="${r}" fill="#fff"/>
+    </svg>`,
+  )
+}
+
+/**
+ * Trim the JPEG's near-white padding, square-crop, resize, and clip to a circle
+ * so the rose-gold ring is the edge (no white corners on the blush canvas).
+ */
+async function circularLogo(pixelSize) {
+  const trimmed = await sharp(logoPath)
+    .trim({
+      background: { r: 254, g: 254, b: 254 },
+      threshold: 12,
+    })
+    .png()
+    .toBuffer()
+
+  const meta = await sharp(trimmed).metadata()
+  const side = Math.min(meta.width, meta.height)
+  const left = Math.floor(((meta.width ?? side) - side) / 2)
+  const top = Math.floor(((meta.height ?? side) - side) / 2)
+
+  const square = await sharp(trimmed)
+    .extract({ left, top, width: side, height: side })
+    .resize(pixelSize, pixelSize, { fit: 'fill', kernel: 'lanczos3' })
+    .ensureAlpha()
+    .png()
+    .toBuffer()
+
+  return sharp(square)
+    .composite([{ input: circleMask(pixelSize), blend: 'dest-in' }])
+    .png()
+    .toBuffer()
+}
+
+/**
+ * Solid square (no own corner radius — iOS applies the squircle) + centered circular logo.
+ * Flattened: iOS apple-touch-icon does not accept transparency (shows black).
+ */
+async function renderIcon(size, logoRatio) {
+  const logoSize = Math.round(size * logoRatio)
+  const logo = await circularLogo(logoSize)
+  const offset = Math.round((size - logoSize) / 2)
+
+  return sharp({
+    create: {
+      width: size,
+      height: size,
+      channels: 4,
+      background: BG,
+    },
+  })
+    .composite([{ input: logo, left: offset, top: offset }])
+    .flatten({ background: BG })
+    .removeAlpha()
+    .png()
+    .toBuffer()
 }
 
 const targets = [
-  { name: 'icon-192.png', size: 192 },
-  { name: 'icon-512.png', size: 512 },
-  { name: 'icon-512-maskable.png', size: 512, maskable: true },
-  { name: 'apple-touch-icon.png', size: 180 },
+  // Comfortable margin so iOS rounding does not clip the ring.
+  { name: 'apple-touch-icon.png', size: 180, logoRatio: 0.84 },
+  { name: 'icon-192.png', size: 192, logoRatio: 0.86 },
+  { name: 'icon-512.png', size: 512, logoRatio: 0.86 },
+  // Maskable safe zone is the inner ~80%.
+  { name: 'icon-512-maskable.png', size: 512, logoRatio: 0.8 },
 ]
 
 for (const t of targets) {
-  const svg = Buffer.from(iconSvg(t.size, { maskable: t.maskable }))
-  const png = await sharp(svg).png().toBuffer()
+  const png = await renderIcon(t.size, t.logoRatio)
   const path = join(outDir, t.name)
   writeFileSync(path, png)
-  console.log('wrote', path, `(${png.length} bytes)`)
+  const meta = await sharp(png).metadata()
+  console.log(
+    'wrote',
+    path,
+    `(${png.length} bytes, ${meta.width}x${meta.height}, alpha=${meta.hasAlpha})`,
+  )
 }
 
-// Also refresh favicon as matching SVG
-const fav = iconSvg(64)
-writeFileSync(join(__dirname, '../public/favicon.svg'), fav)
-console.log('updated favicon.svg')
+const versionedApple = join(outDir, `apple-touch-icon-v${ICON_VERSION}.png`)
+copyFileSync(join(outDir, 'apple-touch-icon.png'), versionedApple)
+console.log('wrote', versionedApple, '(cache-bust copy)')
+
+const favicon = await renderIcon(48, 0.86)
+const favPath = join(publicDir, 'favicon.png')
+writeFileSync(favPath, favicon)
+console.log('wrote', favPath, `(${favicon.length} bytes)`)

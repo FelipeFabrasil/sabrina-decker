@@ -88,6 +88,7 @@ Painel em `http://localhost:5173` (proxy `/api` → `:8080` no Vite).
 | `OWNER_NAME` | Nome exibido da dona | `Sabrina Decker` |
 | `DEV_USERNAME` | Segundo admin (desenvolvedor); vazio = não cria | `Felipe Fabrasil` |
 | `DEV_NAME` | Nome exibido do segundo admin | `Felipe Fabrasil` |
+| `DEV_EMAIL` | Placeholder unique (`owner_users.email` é NOT NULL) | `dev@sabrina-decker.local` |
 | `OWNER_EMAIL` | Legado (só achar contas antigas sem username) | vazio |
 | `OWNER_PASSWORD` | Legado (só migra senha seed antiga) | `sabrina123` (dev) |
 | `JWT_SECRET` | Segredo HMAC JWT (≥32 chars) | valor de exemplo |

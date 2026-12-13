@@ -309,15 +309,12 @@ docker compose -f docker-compose.prod.yml logs -f --tail=100 api web evolution-a
 # atualizar código
 git pull
 
-# VPS atual (nginx temporário sabrina-web-tmp): rebuild só da API, sem Caddy
-docker compose -f docker-compose.prod.yml up -d --build --force-recreate api
-docker restart sabrina-web-tmp
-
-# Se o frontend mudou, rebuild da web e recrie o tmp (não subir Caddy):
-# docker compose -f docker-compose.prod.yml up -d --build --force-recreate web
-# docker rm -f sabrina-web-tmp
-# docker compose -f docker-compose.prod.yml run -d --name sabrina-web-tmp \
-#   -p 8088:80 --network sabrina-net web
+# VPS atual (nginx temporário sabrina-web-tmp): rebuild API + web, sem Caddy
+docker compose -f docker-compose.prod.yml up -d --build api
+docker compose -f docker-compose.prod.yml up -d --build web
+docker rm -f sabrina-web-tmp
+docker compose -f docker-compose.prod.yml run -d --name sabrina-web-tmp \
+  -p 127.0.0.1:3090:80 --network sabrina-net web
 
 # Stack completa com Caddy (quando o cutover HTTPS estiver ativo):
 # docker compose -f docker-compose.prod.yml up -d --build
@@ -334,11 +331,15 @@ docker compose -f docker-compose.prod.yml exec -T postgres \
 # Fallback se o seed não criou o segundo admin (não mexe na Sabrina; sem senha)
 docker compose -f docker-compose.prod.yml exec -T postgres \
   psql -U sabrina -d sabrina_decker -v ON_ERROR_STOP=1 -c \
-  "INSERT INTO owner_users (username, name, password_hash, must_change_password, created_at)
-   SELECT 'Felipe Fabrasil', 'Felipe Fabrasil', NULL, TRUE, NOW()
+  "INSERT INTO owner_users (username, name, email, password_hash, must_change_password, created_at)
+   SELECT 'Felipe Fabrasil', 'Felipe Fabrasil', 'dev@sabrina-decker.local', NULL, TRUE, NOW()
     WHERE NOT EXISTS (
       SELECT 1 FROM owner_users
        WHERE lower(username) = lower('Felipe Fabrasil')
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM owner_users
+       WHERE lower(email) = lower('dev@sabrina-decker.local')
     );"
 
 # backup rápido do Postgres do app

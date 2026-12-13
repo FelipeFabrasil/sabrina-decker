@@ -9,11 +9,12 @@ export default defineConfig({
       registerType: 'autoUpdate',
       injectRegister: false,
       includeAssets: [
-        'favicon.svg',
+        'favicon.png',
         'icons/icon-192.png',
         'icons/icon-512.png',
         'icons/icon-512-maskable.png',
         'icons/apple-touch-icon.png',
+        'icons/apple-touch-icon-v2.png',
       ],
       manifest: {
         name: 'Sabrina Decker Nails',
@@ -28,19 +29,19 @@ export default defineConfig({
         theme_color: '#be4a6e',
         icons: [
           {
-            src: '/icons/icon-192.png',
+            src: '/icons/icon-192.png?v=2',
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any',
           },
           {
-            src: '/icons/icon-512.png',
+            src: '/icons/icon-512.png?v=2',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any',
           },
           {
-            src: '/icons/icon-512-maskable.png',
+            src: '/icons/icon-512-maskable.png?v=2',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',

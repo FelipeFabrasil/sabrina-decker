@@ -1,25 +1,38 @@
-import { createContext, useContext, useMemo, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { api } from './api'
+import {
+  SESSION_EXPIRED_EVENT,
+  USER_KEY,
+  clearStoredSession,
+  getStoredToken,
+  persistStoredSession,
+} from './lib/session'
 
 const AuthContext = createContext(null)
 
 function persistSession(result, setToken, setUser) {
-  localStorage.setItem('sd_token', result.token)
-  localStorage.setItem(
-    'sd_user',
-    JSON.stringify({ username: result.username, name: result.name }),
-  )
+  const user = { username: result.username, name: result.name }
+  persistStoredSession(result.token, user)
   setToken(result.token)
-  setUser({ username: result.username, name: result.name })
+  setUser(user)
   return result
 }
 
 export function AuthProvider({ children }) {
-  const [token, setToken] = useState(() => localStorage.getItem('sd_token'))
+  const [token, setToken] = useState(() => getStoredToken())
   const [user, setUser] = useState(() => {
-    const raw = localStorage.getItem('sd_user')
+    const raw = localStorage.getItem(USER_KEY)
     return raw ? JSON.parse(raw) : null
   })
+
+  useEffect(() => {
+    function onExpired() {
+      setToken(null)
+      setUser(null)
+    }
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired)
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired)
+  }, [])
 
   const value = useMemo(
     () => ({
@@ -46,8 +59,7 @@ export function AuthProvider({ children }) {
         await api.changePassword(currentPassword, newPassword)
       },
       logout() {
-        localStorage.removeItem('sd_token')
-        localStorage.removeItem('sd_user')
+        clearStoredSession()
         setToken(null)
         setUser(null)
       },

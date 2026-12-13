@@ -1,8 +1,59 @@
+import { loginPathFor } from './lib/authRedirect'
+import { getStoredToken, notifySessionExpired } from './lib/session'
+
 const API_BASE = import.meta.env.VITE_API_BASE_URL || ''
 
+const PUBLIC_PATHS = new Set([
+  '/api/auth/login',
+  '/api/auth/status',
+  '/api/auth/setup-password',
+  '/api/auth/reset-password',
+  '/api/health',
+])
+
 function authHeaders() {
-  const token = localStorage.getItem('sd_token')
+  const token = getStoredToken()
   return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
+function pathName(path) {
+  return path.split('?')[0]
+}
+
+function isPublicPath(path) {
+  return PUBLIC_PATHS.has(pathName(path))
+}
+
+function parseBody(text) {
+  if (!text) return null
+  try {
+    return JSON.parse(text)
+  } catch {
+    return null
+  }
+}
+
+function friendlyMessage(status, data) {
+  if (data?.error) return data.error
+  if (data?.message) return data.message
+  if (status === 401) return 'Sessão expirada. Entre de novo.'
+  if (status === 403) return 'Não foi possível carregar. Saia e entre de novo se o problema continuar.'
+  if (status === 404) return 'Não encontrado.'
+  if (status >= 500) return 'Servidor indisponível. Tente de novo em instantes.'
+  return `Não foi possível concluir (código ${status}).`
+}
+
+function redirectToLogin() {
+  if (window.location.pathname === '/login') return
+  window.location.assign(
+    loginPathFor(`${window.location.pathname}${window.location.search || ''}`),
+  )
+}
+
+function handleUnauthorized(path) {
+  if (isPublicPath(path)) return
+  notifySessionExpired()
+  redirectToLogin()
 }
 
 async function request(path, options = {}) {
@@ -20,10 +71,13 @@ async function request(path, options = {}) {
   }
 
   const text = await response.text()
-  const data = text ? JSON.parse(text) : null
+  const data = parseBody(text)
 
   if (!response.ok) {
-    const message = data?.error || data?.message || `Erro ${response.status}`
+    if (response.status === 401) {
+      handleUnauthorized(path)
+    }
+    const message = friendlyMessage(response.status, data)
     const error = new Error(message)
     error.status = response.status
     error.data = data
@@ -41,14 +95,16 @@ async function downloadBlob(path, fallbackFilename) {
   })
 
   if (!response.ok) {
-    let message = `Erro ${response.status}`
+    if (response.status === 401) {
+      handleUnauthorized(path)
+    }
+    let data = null
     try {
-      const data = await response.json()
-      message = data?.error || data?.message || message
+      data = await response.json()
     } catch {
       // non-JSON error body
     }
-    const error = new Error(message)
+    const error = new Error(friendlyMessage(response.status, data))
     error.status = response.status
     throw error
   }

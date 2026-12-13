@@ -25,10 +25,10 @@ public class OwnerUser {
     private String username;
 
     /**
-     * Legacy contact/login field. Kept nullable for volumes that still have an e-mail row
-     * while auth moves to {@link #username}.
+     * Legacy contact/login field. Production volumes created this {@code NOT NULL UNIQUE};
+     * Hibernate {@code ddl-auto: update} does not drop that constraint. Seed always fills it.
      */
-    @Column(unique = true, length = 180)
+    @Column(nullable = false, unique = true, length = 180)
     private String email;
 
     /** Null until the owner sets a password via invite code (first access). */

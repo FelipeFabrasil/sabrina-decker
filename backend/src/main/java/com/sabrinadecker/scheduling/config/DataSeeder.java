@@ -52,6 +52,10 @@ public class DataSeeder implements CommandLineRunner {
     @Value("${app.owner.dev-name:}")
     private String devName;
 
+    /** Placeholder unique email for volumes where {@code owner_users.email} is NOT NULL. */
+    @Value("${app.owner.dev-email:dev@sabrina-decker.local}")
+    private String devEmail;
+
     public DataSeeder(
             OwnerUserRepository ownerUserRepository,
             ServiceOfferingRepository serviceOfferingRepository,
@@ -64,7 +68,14 @@ public class DataSeeder implements CommandLineRunner {
     @Override
     public void run(String... args) {
         seedOwner();
-        seedDevOwner();
+        try {
+            seedDevOwner();
+        } catch (Exception ex) {
+            log.error(
+                    "Failed to seed extra admin user {}; API will continue without that account",
+                    normalizeUsername(devUsername),
+                    ex);
+        }
         seedServices();
     }
 
@@ -124,9 +135,7 @@ public class DataSeeder implements CommandLineRunner {
 
         OwnerUser owner = new OwnerUser();
         owner.setUsername(username);
-        if (ownerEmail != null && !ownerEmail.isBlank()) {
-            owner.setEmail(ownerEmail.trim());
-        }
+        owner.setEmail(resolveOwnerEmail());
         owner.setName(ownerName);
         owner.setPasswordHash(null);
         owner.setMustChangePassword(true);
@@ -151,21 +160,58 @@ public class DataSeeder implements CommandLineRunner {
             return;
         }
 
+        String email = normalizeEmail(devEmail);
+        if (email.isBlank()) {
+            email = "dev@sabrina-decker.local";
+        }
+        String ownerMail = normalizeEmail(ownerEmail);
+        if (!ownerMail.isBlank() && email.equalsIgnoreCase(ownerMail)) {
+            log.error("DEV_EMAIL equals OWNER_EMAIL; skipping extra admin seed");
+            return;
+        }
+
         Optional<OwnerUser> existing = ownerUserRepository.findByUsernameIgnoreCase(username);
         if (existing.isPresent()) {
             OwnerUser user = existing.get();
+            boolean changed = false;
             String displayName =
                     (devName == null || devName.isBlank()) ? username : devName.trim();
             if (!displayName.equals(user.getName())) {
                 user.setName(displayName);
-                ownerUserRepository.save(user);
+                changed = true;
                 log.info("Dev owner name updated to: {}", displayName);
             }
+            if (user.getEmail() == null || user.getEmail().isBlank()) {
+                if (ownerUserRepository.existsByEmailIgnoreCase(email)
+                        && ownerUserRepository
+                                .findByEmailIgnoreCase(email)
+                                .map(found -> !found.getId().equals(user.getId()))
+                                .orElse(false)) {
+                    log.error(
+                            "DEV_EMAIL {} already used by another owner; leaving {} without overwrite",
+                            email,
+                            username);
+                } else {
+                    user.setEmail(email);
+                    changed = true;
+                }
+            }
+            if (changed) {
+                ownerUserRepository.save(user);
+            }
+            return;
+        }
+
+        if (ownerUserRepository.existsByEmailIgnoreCase(email)) {
+            log.error(
+                    "DEV_EMAIL {} already used by another owner_users row; skipping extra admin seed",
+                    email);
             return;
         }
 
         OwnerUser user = new OwnerUser();
         user.setUsername(username);
+        user.setEmail(email);
         user.setName((devName == null || devName.isBlank()) ? username : devName.trim());
         user.setPasswordHash(null);
         user.setMustChangePassword(true);
@@ -174,11 +220,26 @@ public class DataSeeder implements CommandLineRunner {
                 "Dev owner seeded without password (first access with invite): {}", username);
     }
 
+    private String resolveOwnerEmail() {
+        String email = normalizeEmail(ownerEmail);
+        if (!email.isBlank()) {
+            return email;
+        }
+        return "owner@sabrina-decker.local";
+    }
+
     private static String normalizeUsername(String username) {
         if (username == null) {
             return "";
         }
         return username.trim().replaceAll("\\s+", " ");
+    }
+
+    private static String normalizeEmail(String email) {
+        if (email == null) {
+            return "";
+        }
+        return email.trim();
     }
 
     private void seedServices() {

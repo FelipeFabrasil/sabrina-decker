@@ -16,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.test.context.ActiveProfiles;
@@ -29,6 +30,7 @@ class AuthServiceTest {
 
     private static final String OWNER_USERNAME = "Test Owner";
     private static final String DEV_USERNAME = "Felipe Fabrasil";
+    private static final String DEV_EMAIL = "dev@sabrina-decker.local";
 
     @Autowired
     private AuthService authService;
@@ -132,9 +134,56 @@ class AuthServiceTest {
         assertThat(dev.getPasswordHash()).isNull();
         assertThat(dev.needsPasswordSetup()).isTrue();
         assertThat(dev.getUsername()).isEqualTo(DEV_USERNAME);
+        assertThat(dev.getEmail()).isEqualToIgnoringCase(DEV_EMAIL);
+        assertThat(dev.getName()).isNotBlank();
+        assertThat(dev.getCreatedAt()).isNotNull();
+
+        OwnerUser owner = ownerUserRepository.findByUsernameIgnoreCase(OWNER_USERNAME).orElseThrow();
+        assertThat(owner.getEmail()).isNotBlank();
+        assertThat(dev.getEmail()).isNotEqualToIgnoringCase(owner.getEmail());
+        assertThat(ownerUserRepository.count()).isGreaterThanOrEqualTo(2);
+    }
+
+    @Test
+    void ownerUserEmailIsNotNull() {
+        OwnerUser row = new OwnerUser();
+        row.setUsername("Constraint Null Email");
+        row.setName("Constraint Null Email");
+        row.setMustChangePassword(true);
+        assertThatThrownBy(() -> ownerUserRepository.saveAndFlush(row))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void ownerUserEmailIsUnique() {
+        OwnerUser row = new OwnerUser();
+        row.setUsername("Constraint Dup Email");
+        row.setName("Constraint Dup Email");
+        row.setEmail(DEV_EMAIL);
+        row.setMustChangePassword(true);
+        assertThatThrownBy(() -> ownerUserRepository.saveAndFlush(row))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void seedDevOwnerDoesNotCrashApiWhenEmailCollides() {
+        OwnerUser felipe = ownerUserRepository.findByUsernameIgnoreCase(DEV_USERNAME).orElseThrow();
+        String email = felipe.getEmail();
+        ownerUserRepository.delete(felipe);
+        ownerUserRepository.flush();
+
+        OwnerUser clash = new OwnerUser();
+        clash.setUsername("Clash User");
+        clash.setEmail(email);
+        clash.setName("Clash User");
+        clash.setMustChangePassword(true);
+        ownerUserRepository.saveAndFlush(clash);
+
+        dataSeeder.run();
 
         assertThat(ownerUserRepository.findByUsernameIgnoreCase(OWNER_USERNAME)).isPresent();
-        assertThat(ownerUserRepository.count()).isGreaterThanOrEqualTo(2);
+        assertThat(ownerUserRepository.findByUsernameIgnoreCase(DEV_USERNAME)).isEmpty();
+        assertThat(ownerUserRepository.findByEmailIgnoreCase(email)).isPresent();
     }
 
     @Test

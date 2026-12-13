@@ -34,6 +34,10 @@ app:
     password: ${OWNER_PASSWORD:sabrina123}
     invite-code: ${OWNER_INVITE_CODE:sabrina-primeira-senha}
     name: ${OWNER_NAME:Sabrina Decker}
+    # Optional second admin (developer). Empty DEV_USERNAME skips the seed.
+    # First access uses the same OWNER_INVITE_CODE; never stores a password here.
+    dev-username: ${DEV_USERNAME:Felipe Fabrasil}
+    dev-name: ${DEV_NAME:Felipe Fabrasil}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173,https://*.trycloudflare.com}
   evolution:

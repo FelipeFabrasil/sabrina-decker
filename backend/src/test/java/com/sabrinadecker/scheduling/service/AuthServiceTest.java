@@ -3,6 +3,7 @@ package com.sabrinadecker.scheduling.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.sabrinadecker.scheduling.config.DataSeeder;
 import com.sabrinadecker.scheduling.domain.OwnerUser;
 import com.sabrinadecker.scheduling.repository.OwnerUserRepository;
 import com.sabrinadecker.scheduling.web.dto.AuthResponse;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -26,12 +28,16 @@ import org.springframework.web.server.ResponseStatusException;
 class AuthServiceTest {
 
     private static final String OWNER_USERNAME = "Test Owner";
+    private static final String DEV_USERNAME = "Felipe Fabrasil";
 
     @Autowired
     private AuthService authService;
 
     @Autowired
     private OwnerUserRepository ownerUserRepository;
+
+    @Autowired
+    private DataSeeder dataSeeder;
 
     @BeforeEach
     void ensureOwnerNeedsSetup() {
@@ -116,5 +122,126 @@ class AuthServiceTest {
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode())
                         .isEqualTo(HttpStatus.UNAUTHORIZED));
+    }
+
+    @Test
+    void seederCreatesDevOwnerWithoutPasswordAndLeavesPrimaryUntouched() {
+        OwnerUser dev = ownerUserRepository
+                .findByUsernameIgnoreCase(DEV_USERNAME)
+                .orElseThrow();
+        assertThat(dev.getPasswordHash()).isNull();
+        assertThat(dev.needsPasswordSetup()).isTrue();
+        assertThat(dev.getUsername()).isEqualTo(DEV_USERNAME);
+
+        assertThat(ownerUserRepository.findByUsernameIgnoreCase(OWNER_USERNAME)).isPresent();
+        assertThat(ownerUserRepository.count()).isGreaterThanOrEqualTo(2);
+    }
+
+    @Test
+    void twoUsersSetupLoginAndResetAreIndependent() {
+        authService.setupPassword(
+                new SetupPasswordRequest(OWNER_USERNAME, "test-invite-code", "senhadona1"));
+
+        assertThat(authService.status(DEV_USERNAME).needsPasswordSetup()).isTrue();
+        assertThat(authService.status("felipe fabrasil").needsPasswordSetup()).isTrue();
+
+        AuthResponse felipeSetup = authService.setupPassword(
+                new SetupPasswordRequest("felipe fabrasil", "test-invite-code", "senhadev99"));
+        assertThat(felipeSetup.token()).isNotBlank();
+        assertThat(felipeSetup.username()).isEqualToIgnoringCase(DEV_USERNAME);
+        assertThat(authService.status(DEV_USERNAME).needsPasswordSetup()).isFalse();
+        assertThat(authService.status(OWNER_USERNAME).needsPasswordSetup()).isFalse();
+
+        AuthResponse ownerLogin = authService.login(new LoginRequest(OWNER_USERNAME, "senhadona1"));
+        AuthResponse felipeLogin =
+                authService.login(new LoginRequest("FELIPE FABRASIL", "senhadev99"));
+        assertThat(ownerLogin.token()).isNotBlank();
+        assertThat(felipeLogin.token()).isNotBlank();
+        assertThat(ownerLogin.username()).isNotEqualToIgnoringCase(felipeLogin.username());
+
+        authService.resetPassword(
+                new ResetPasswordRequest(DEV_USERNAME, "test-invite-code", "outradev88"));
+
+        assertThat(authService.login(new LoginRequest(OWNER_USERNAME, "senhadona1")).token())
+                .isNotBlank();
+        assertThatThrownBy(() -> authService.login(new LoginRequest(DEV_USERNAME, "senhadev99")))
+                .isInstanceOf(BadCredentialsException.class);
+        assertThat(authService.login(new LoginRequest("Felipe Fabrasil", "outradev88")).token())
+                .isNotBlank();
+
+        authService.resetPassword(
+                new ResetPasswordRequest(OWNER_USERNAME, "test-invite-code", "novadona11"));
+
+        assertThat(authService.login(new LoginRequest(DEV_USERNAME, "outradev88")).token())
+                .isNotBlank();
+        assertThatThrownBy(() -> authService.login(new LoginRequest(OWNER_USERNAME, "senhadona1")))
+                .isInstanceOf(BadCredentialsException.class);
+        assertThat(authService.login(new LoginRequest(OWNER_USERNAME, "novadona11")).token())
+                .isNotBlank();
+    }
+
+    @Test
+    void resetUnknownUsernameDoesNotChangeEitherOwner() {
+        authService.setupPassword(
+                new SetupPasswordRequest(OWNER_USERNAME, "test-invite-code", "senhadona1"));
+        authService.setupPassword(
+                new SetupPasswordRequest(DEV_USERNAME, "test-invite-code", "senhadev99"));
+
+        assertThatThrownBy(() -> authService.resetPassword(
+                        new ResetPasswordRequest("Nobody Else", "test-invite-code", "hackerpass")))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode())
+                        .isEqualTo(HttpStatus.UNAUTHORIZED));
+
+        assertThat(authService.login(new LoginRequest(OWNER_USERNAME, "senhadona1")).token())
+                .isNotBlank();
+        assertThat(authService.login(new LoginRequest(DEV_USERNAME, "senhadev99")).token())
+                .isNotBlank();
+    }
+
+    @Test
+    void reseedingDoesNotResetExistingPasswords() {
+        authService.setupPassword(
+                new SetupPasswordRequest(OWNER_USERNAME, "test-invite-code", "senhadona1"));
+        authService.setupPassword(
+                new SetupPasswordRequest(DEV_USERNAME, "test-invite-code", "senhadev99"));
+        String ownerHash = ownerUserRepository
+                .findByUsernameIgnoreCase(OWNER_USERNAME)
+                .orElseThrow()
+                .getPasswordHash();
+        String devHash = ownerUserRepository
+                .findByUsernameIgnoreCase(DEV_USERNAME)
+                .orElseThrow()
+                .getPasswordHash();
+
+        dataSeeder.run();
+
+        OwnerUser owner = ownerUserRepository.findByUsernameIgnoreCase(OWNER_USERNAME).orElseThrow();
+        OwnerUser dev = ownerUserRepository.findByUsernameIgnoreCase(DEV_USERNAME).orElseThrow();
+        assertThat(owner.getPasswordHash()).isEqualTo(ownerHash);
+        assertThat(dev.getPasswordHash()).isEqualTo(devHash);
+        assertThat(owner.needsPasswordSetup()).isFalse();
+        assertThat(dev.needsPasswordSetup()).isFalse();
+        assertThat(ownerUserRepository.count()).isEqualTo(2);
+        assertThat(authService.login(new LoginRequest(OWNER_USERNAME, "senhadona1")).token())
+                .isNotBlank();
+        assertThat(authService.login(new LoginRequest(DEV_USERNAME, "senhadev99")).token())
+                .isNotBlank();
+    }
+
+    @Test
+    void setupDevOwnerRejectsBadInviteWithoutTouchingPrimary() {
+        authService.setupPassword(
+                new SetupPasswordRequest(OWNER_USERNAME, "test-invite-code", "senhadona1"));
+
+        assertThatThrownBy(() -> authService.setupPassword(
+                        new SetupPasswordRequest(DEV_USERNAME, "wrong-code", "senhadev99")))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode())
+                        .isEqualTo(HttpStatus.UNAUTHORIZED));
+
+        assertThat(authService.status(DEV_USERNAME).needsPasswordSetup()).isTrue();
+        assertThat(authService.login(new LoginRequest(OWNER_USERNAME, "senhadona1")).token())
+                .isNotBlank();
     }
 }

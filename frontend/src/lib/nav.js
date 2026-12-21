@@ -48,8 +48,22 @@ export function agendaEditPath(id, { data, vista } = {}) {
   return qs ? `/agenda/${id}/editar?${qs}` : `/agenda/${id}/editar`
 }
 
-/** Voltar from an appointment form returns to the agenda; other inner pages go home. */
+export const CLIENTS_IMPORT_PARAM = 'importar'
+
+/** Import panel is a step inside Clientes, not a separate page. */
+export function isClientsImportOpen(pathname, search = '') {
+  if (pathname !== '/clientes') return false
+  const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
+  return params.get(CLIENTS_IMPORT_PARAM) === '1'
+}
+
+/**
+ * Voltar from an appointment form returns to the agenda.
+ * Voltar from the WhatsApp import panel stays on Clientes.
+ * Other inner pages go home.
+ */
 export function backHrefFor(pathname, search = '') {
   if (isAgendaFormPath(pathname)) return agendaReturnPath(search)
+  if (isClientsImportOpen(pathname, search)) return '/clientes'
   return '/'
 }

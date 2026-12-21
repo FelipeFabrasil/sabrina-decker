@@ -70,7 +70,7 @@ export default function WhatsAppClientImport({ onImported, onClose }) {
       const next = await api.previewWhatsAppClientImport()
       setPreview(next)
       setQuery('')
-      setSelected(new Set((next.contacts || []).filter((c) => c.action === 'create').map((c) => c.phone)))
+      setSelected(new Set())
     } catch (err) {
       setPreview(null)
       setError(err.message || 'Não foi possível ler os contatos do WhatsApp')
@@ -131,8 +131,8 @@ export default function WhatsAppClientImport({ onImported, onClose }) {
         Importar do WhatsApp
       </h2>
       <p className="muted" style={{ margin: '0 0 16px' }}>
-        Lê só os contatos do número conectado nesta agenda. Clientes que já existem não são
-        sobrescritos.
+        Lê só os contatos do número conectado nesta agenda. Nenhum contato vem marcado: escolha
+        só os que deseja importar. Clientes que já existem não são sobrescritos.
       </p>
 
       {!preview && !result ? (

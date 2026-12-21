@@ -1,11 +1,13 @@
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { BrandMark } from '../components/BrandMark'
 import { useAuth } from '../AuthContext'
+import { backHrefFor } from '../lib/nav'
 
 export default function AdminLayout() {
   const { user, logout } = useAuth()
   const location = useLocation()
   const isHome = location.pathname === '/'
+  const backTo = backHrefFor(location.pathname, location.search)
 
   return (
     <div className="app-frame">
@@ -32,7 +34,7 @@ export default function AdminLayout() {
 
       <main className="app-main">
         {!isHome ? (
-          <Link to="/" className="back-link">
+          <Link to={backTo} className="back-link">
             <span aria-hidden>←</span>
             Voltar
           </Link>

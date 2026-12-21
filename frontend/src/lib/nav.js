@@ -8,7 +8,7 @@ export const mainNav = [
   {
     href: '/clientes',
     label: 'Clientes',
-    description: 'Cadastro e WhatsApp',
+    description: 'Cadastro, WhatsApp e importar contatos',
   },
   {
     href: '/servicos',

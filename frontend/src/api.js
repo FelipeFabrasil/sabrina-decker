@@ -157,6 +157,12 @@ export const api = {
     request(`/api/services/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteService: (id) => request(`/api/services/${id}`, { method: 'DELETE' }),
   listClients: () => request('/api/clients'),
+  previewWhatsAppClientImport: () => request('/api/clients/whatsapp-import/preview'),
+  confirmWhatsAppClientImport: (body) =>
+    request('/api/clients/whatsapp-import', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
   createClient: (body) =>
     request('/api/clients', { method: 'POST', body: JSON.stringify(body) }),
   updateClient: (id, body) =>

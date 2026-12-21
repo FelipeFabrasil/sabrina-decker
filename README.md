@@ -125,6 +125,8 @@ Painel em `http://localhost:5173` (proxy `/api` → `:8080` no Vite).
 | CRUD | `/api/services` | JWT | Serviços |
 | GET | `/api/services/price-catalog.pdf` | JWT | PDF A4 “Tabela de valores” (serviços ativos) |
 | CRUD | `/api/clients` | JWT | Clientes |
+| GET | `/api/clients/whatsapp-import/preview` | JWT | Prévia dos contatos do WhatsApp **conectado nesta agenda** (instância `EVOLUTION_INSTANCE` + número da sessão). Recusa se desconectado ou se a instância/número não conferem |
+| POST | `/api/clients/whatsapp-import` | JWT | Grava os telefones escolhidos na prévia. Relê a mesma instância; não sobrescreve cliente existente; recusa telefone que não está nessa agenda WhatsApp |
 | GET/POST/PUT | `/api/appointments` | JWT | Agendamentos (criação/edição calcula `endsAt` pela duração do serviço e **bloqueia conflitos** com HTTP 409) |
 | POST | `/api/appointments/batch` | JWT | Cria vários horários para o mesmo cliente (conflito por slot + entre slots do lote). Com `sendConfirmation=false` devolve preview da mensagem WhatsApp sem enviar |
 | POST | `/api/appointments/send-agenda` | JWT | Envia (ou stub) a agenda WhatsApp com a lista de IDs já salvos — não altera `reminderSentAt` |

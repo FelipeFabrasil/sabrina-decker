@@ -1931,6 +1931,24 @@ textarea.input {
   font-weight: 600;
 }
 
+.import-search {
+  margin: 0 0 12px;
+}
+
+.import-search-meta {
+  margin: 0 0 12px;
+}
+
+.import-text-btn {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--accent-deep);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .import-select-all {
   display: flex;
   align-items: center;

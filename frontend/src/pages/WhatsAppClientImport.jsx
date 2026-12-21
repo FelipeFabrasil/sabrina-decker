@@ -28,11 +28,39 @@ export default function WhatsAppClientImport({ onImported, onClose }) {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [query, setQuery] = useState('')
 
   const createItems = useMemo(
     () => (preview?.contacts || []).filter((item) => item.action === 'create'),
     [preview],
   )
+
+  const filteredContacts = useMemo(() => {
+    const contacts = preview?.contacts || []
+    const raw = query.trim().toLowerCase()
+    if (!raw) return contacts
+    const digits = raw.replace(/\D/g, '')
+    return contacts.filter((item) => {
+      const name = String(item.name || '').toLowerCase()
+      const existing = String(item.existingClientName || '').toLowerCase()
+      if (name.includes(raw) || existing.includes(raw)) return true
+      if (!digits) return false
+      return String(item.phone || '').replace(/\D/g, '').includes(digits)
+    })
+  }, [preview, query])
+
+  const visibleCreateItems = useMemo(
+    () => filteredContacts.filter((item) => item.action === 'create'),
+    [filteredContacts],
+  )
+
+  const visibleCreateSelected =
+    visibleCreateItems.length > 0 && visibleCreateItems.every((item) => selected.has(item.phone))
+
+  const phonesToImport = useMemo(() => {
+    if (!query.trim()) return [...selected]
+    return visibleCreateItems.filter((item) => selected.has(item.phone)).map((item) => item.phone)
+  }, [query, selected, visibleCreateItems])
 
   async function loadPreview() {
     setLoading(true)
@@ -41,6 +69,7 @@ export default function WhatsAppClientImport({ onImported, onClose }) {
     try {
       const next = await api.previewWhatsAppClientImport()
       setPreview(next)
+      setQuery('')
       setSelected(new Set((next.contacts || []).filter((c) => c.action === 'create').map((c) => c.phone)))
     } catch (err) {
       setPreview(null)
@@ -60,22 +89,32 @@ export default function WhatsAppClientImport({ onImported, onClose }) {
   }
 
   function toggleAll() {
-    if (selected.size === createItems.length) {
-      setSelected(new Set())
-    } else {
-      setSelected(new Set(createItems.map((item) => item.phone)))
-    }
+    const pool = query.trim() ? visibleCreateItems : createItems
+    setSelected((current) => {
+      const next = new Set(current)
+      const allVisibleSelected = pool.length > 0 && pool.every((item) => next.has(item.phone))
+      if (allVisibleSelected) {
+        for (const item of pool) next.delete(item.phone)
+      } else {
+        for (const item of pool) next.add(item.phone)
+      }
+      return next
+    })
+  }
+
+  function selectOnlyVisible() {
+    setSelected(new Set(visibleCreateItems.map((item) => item.phone)))
   }
 
   async function confirm() {
-    if (!preview || selected.size === 0) return
+    if (!preview || phonesToImport.length === 0) return
     setSaving(true)
     setError('')
     try {
       const next = await api.confirmWhatsAppClientImport({
         instance: preview.instance,
         phone: preview.phone,
-        phones: [...selected],
+        phones: phonesToImport,
       })
       setResult(next)
       await onImported?.()
@@ -132,18 +171,42 @@ export default function WhatsAppClientImport({ onImported, onClose }) {
             <p className="muted">Nenhum contato com telefone neste WhatsApp.</p>
           ) : (
             <>
-              {createItems.length > 0 ? (
+              <input
+                className="input import-search"
+                placeholder="Buscar contato por nome ou WhatsApp…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                aria-label="Buscar contato na prévia"
+              />
+              {query.trim() ? (
+                <p className="muted import-search-meta">
+                  {filteredContacts.length} contato{filteredContacts.length === 1 ? '' : 's'} na busca
+                  {visibleCreateItems.length > 0 ? (
+                    <>
+                      {' · '}
+                      <button type="button" className="import-text-btn" onClick={selectOnlyVisible}>
+                        Marcar só estes
+                      </button>
+                    </>
+                  ) : null}
+                </p>
+              ) : null}
+              {filteredContacts.length === 0 ? (
+                <p className="muted">Nenhum contato com esse nome ou WhatsApp.</p>
+              ) : null}
+              {visibleCreateItems.length > 0 ? (
                 <label className="import-select-all">
                   <input
                     type="checkbox"
-                    checked={selected.size === createItems.length && createItems.length > 0}
+                    checked={visibleCreateSelected}
                     onChange={toggleAll}
                   />
-                  Selecionar todos os novos
+                  {query.trim() ? 'Selecionar os novos da busca' : 'Selecionar todos os novos'}
                 </label>
               ) : null}
+              {filteredContacts.length > 0 ? (
               <ul className="list-panel import-list">
-                {preview.contacts.map((item) => (
+                {filteredContacts.map((item) => (
                   <li key={item.phone} className="list-row import-row">
                     {item.action === 'create' ? (
                       <input
@@ -172,6 +235,7 @@ export default function WhatsAppClientImport({ onImported, onClose }) {
                   </li>
                 ))}
               </ul>
+              ) : null}
             </>
           )}
 
@@ -179,9 +243,11 @@ export default function WhatsAppClientImport({ onImported, onClose }) {
             <Button
               type="button"
               onClick={confirm}
-              disabled={saving || selected.size === 0}
+              disabled={saving || phonesToImport.length === 0}
             >
-              {saving ? 'Importando…' : `Importar ${selected.size} cliente${selected.size === 1 ? '' : 's'}`}
+              {saving
+                ? 'Importando…'
+                : `Importar ${phonesToImport.length} cliente${phonesToImport.length === 1 ? '' : 's'}`}
             </Button>
             <Button type="button" variant="secondary" onClick={loadPreview} disabled={loading || saving}>
               Atualizar prévia

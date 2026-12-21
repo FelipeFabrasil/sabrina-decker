@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
+import { CLIENTS_IMPORT_PARAM } from '../lib/nav'
 import {
   Alert,
   Button,
@@ -21,7 +23,18 @@ export default function ClientsPage() {
   const [query, setQuery] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
-  const [showImport, setShowImport] = useState(false)
+  const [searchParams] = useSearchParams()
+  const navigate = useNavigate()
+  const showImport = searchParams.get(CLIENTS_IMPORT_PARAM) === '1'
+
+  function openImport() {
+    setShowForm(false)
+    navigate(`/clientes?${CLIENTS_IMPORT_PARAM}=1`)
+  }
+
+  function closeImport() {
+    navigate('/clientes')
+  }
 
   async function load() {
     setLoading(true)
@@ -115,10 +128,7 @@ export default function ClientsPage() {
             <Button
               type="button"
               variant="secondary"
-              onClick={() => {
-                setShowForm(false)
-                setShowImport(true)
-              }}
+              onClick={openImport}
             >
               Importar do WhatsApp
             </Button>
@@ -142,7 +152,7 @@ export default function ClientsPage() {
       {showImport ? (
         <WhatsAppClientImport
           onImported={load}
-          onClose={() => setShowImport(false)}
+          onClose={closeImport}
         />
       ) : null}
 

@@ -56,9 +56,10 @@ export default function AppointmentFormPage() {
   const navigate = useNavigate()
   const { id } = useParams()
   const isEdit = Boolean(id)
-  const [search] = useSearchParams()
+  const [search, setSearch] = useSearchParams()
   const presetDate = search.get('data') || toInputDate(new Date())
   const presetClientId = search.get('cliente') || ''
+  const returnVista = search.get('vista')
 
   const [clients, setClients] = useState([])
   const [services, setServices] = useState([])
@@ -117,6 +118,13 @@ export default function AppointmentFormPage() {
           setStatus(appt.status || 'SCHEDULED')
           setReminderSentAt(appt.reminderSentAt || null)
           setCalMonth(new Date(start.getFullYear(), start.getMonth(), 1))
+          const apptDate = toInputDate(start)
+          if (!search.get('data')) {
+            const next = new URLSearchParams(search)
+            next.set('data', apptDate)
+            if (returnVista === 'semana' || returnVista === 'mes') next.set('vista', returnVista)
+            setSearch(next, { replace: true })
+          }
           if (appt.status === 'CANCELLED') {
             setError('Este agendamento está cancelado e não pode ser editado.')
           }
@@ -145,6 +153,8 @@ export default function AppointmentFormPage() {
     return () => {
       cancelled = true
     }
+    // Load once per appointment; search is only read to fill a missing return day.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, isEdit, presetClientId])
 
   const editorDate = isEdit ? date : draft.date

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { api } from '../api'
 import { Alert, Button, ButtonLink, EmptyState, SkeletonList, StatusPill } from '../components/ui'
+import { agendaEditPath } from '../lib/nav'
 import {
   addDays,
   addMonths,
@@ -35,6 +36,8 @@ export default function AppointmentsPage() {
   const vista = parseVista(searchParams.get('vista'))
   const dateParam = searchParams.get('data')
   const current = dateParam ? parseLocal(`${dateParam}T12:00:00`) : new Date()
+  const currentKey = toInputDate(current)
+  const editReturn = { data: currentKey, vista }
   const today = useMemo(() => new Date(), [])
 
   const [items, setItems] = useState([])
@@ -345,7 +348,7 @@ export default function AppointmentsPage() {
                         to={
                           a.status === 'CANCELLED'
                             ? `/agenda?data=${key}`
-                            : `/agenda/${a.id}/editar`
+                            : agendaEditPath(a.id, { data: key, vista })
                         }
                         className={`month-chip ${
                           a.status === 'CANCELLED'
@@ -425,7 +428,10 @@ export default function AppointmentsPage() {
                         </span>
                         {item.status === 'SCHEDULED' ? (
                           <>
-                            <ButtonLink href={`/agenda/${item.id}/editar`} variant="secondary">
+                            <ButtonLink
+                              href={agendaEditPath(item.id, editReturn)}
+                              variant="secondary"
+                            >
                               Editar / mover
                             </ButtonLink>
                             <Button variant="secondary" onClick={() => handleReminder(item.id)}>
@@ -481,7 +487,11 @@ export default function AppointmentsPage() {
                 {appts.map((a, i) => (
                   <Link
                     key={a.id}
-                    to={a.status === 'CANCELLED' ? `/agenda?data=${key}` : `/agenda/${a.id}/editar`}
+                    to={
+                      a.status === 'CANCELLED'
+                        ? `/agenda?data=${key}`
+                        : agendaEditPath(a.id, { data: key, vista })
+                    }
                     className={`week-chip ${
                       a.status === 'CANCELLED' ? 'cancelled' : ['tone-a', 'tone-b', 'tone-c'][i % 3]
                     }`}

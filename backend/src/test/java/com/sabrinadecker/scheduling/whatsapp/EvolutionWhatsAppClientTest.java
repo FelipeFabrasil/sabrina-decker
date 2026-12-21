@@ -117,6 +117,114 @@ class EvolutionWhatsAppClientTest {
     }
 
     @Test
+    void extractOwnerPhoneIgnoresSiblingInstanceOnSharedHost() {
+        ObjectMapper mapper = new ObjectMapper();
+        var carol = mapper.createObjectNode();
+        carol.put("name", "carol");
+        carol.put("ownerJid", "5511911111111:1@s.whatsapp.net");
+        var sabrina = mapper.createObjectNode();
+        sabrina.put("name", "sabrina-decker");
+        sabrina.put("ownerJid", "5511987654321:8@s.whatsapp.net");
+        var both = mapper.createArrayNode().add(carol).add(sabrina);
+
+        assertThat(EvolutionWhatsAppClient.extractOwnerPhone(both, "sabrina-decker"))
+                .isEqualTo("5511987654321");
+        assertThat(EvolutionWhatsAppClient.extractOwnerPhone(both, "carol")).isEqualTo("5511911111111");
+        assertThat(EvolutionWhatsAppClient.extractOwnerPhone(mapper.createArrayNode().add(carol), "sabrina-decker"))
+                .isNull();
+    }
+
+    @Test
+    void connectionStateMismatchDoesNotCountAsConnected() {
+        server.expect(requestTo("http://evolution.test/instance/connectionState/sabrina-decker"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(
+                        withSuccess(
+                                "{\"instance\":{\"instanceName\":\"carol\",\"state\":\"open\"}}",
+                                MediaType.APPLICATION_JSON));
+
+        EvolutionWhatsAppClient.ConnectionSnapshot snapshot = client.connectionState();
+        assertThat(snapshot.connected()).isFalse();
+        assertThat(snapshot.state()).isEqualTo("mismatch");
+        server.verify();
+    }
+
+    @Test
+    void findContactsReadsOnlyConfiguredInstanceAndConnectedPhone() {
+        expectOpenSabrinaSession();
+        server.expect(requestTo("http://evolution.test/chat/findContacts/sabrina-decker"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header("apikey", "test-key"))
+                .andRespond(
+                        withSuccess(
+                                "["
+                                        + "{\"remoteJid\":\"5511911111111@s.whatsapp.net\",\"pushName\":\"Ana\"},"
+                                        + "{\"remoteJid\":\"1203630@g.us\",\"pushName\":\"Grupo\"},"
+                                        + "{\"remoteJid\":\"5511987654321@s.whatsapp.net\",\"pushName\":\"Eu\"},"
+                                        + "{\"remoteJid\":\"5511911111111@s.whatsapp.net\",\"pushName\":\"Ana duplicada\"},"
+                                        + "{\"instanceName\":\"carol\",\"remoteJid\":\"5511922222222@s.whatsapp.net\",\"pushName\":\"Outra\"}"
+                                        + "]",
+                                MediaType.APPLICATION_JSON));
+        expectOpenSabrinaSession();
+
+        var contacts = client.findContactsForConnectedSession();
+        assertThat(contacts).hasSize(1);
+        assertThat(contacts.get(0).phone()).isEqualTo("5511911111111");
+        assertThat(contacts.get(0).name()).isEqualTo("Ana");
+        server.verify();
+    }
+
+    @Test
+    void findContactsRefusedWhenDisconnected() {
+        server.expect(requestTo("http://evolution.test/instance/connectionState/sabrina-decker"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(
+                        withSuccess(
+                                "{\"instance\":{\"instanceName\":\"sabrina-decker\",\"state\":\"close\"}}",
+                                MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> client.findContactsForConnectedSession())
+                .isInstanceOf(EvolutionWhatsAppClient.EvolutionClientException.class)
+                .hasMessageContaining("desconectado");
+        server.verify();
+    }
+
+    @Test
+    void findContactsRefusedWhenFetchInstancesOnlyReturnsAnotherBusiness() {
+        server.expect(requestTo("http://evolution.test/instance/connectionState/sabrina-decker"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(
+                        withSuccess(
+                                "{\"instance\":{\"instanceName\":\"sabrina-decker\",\"state\":\"open\"}}",
+                                MediaType.APPLICATION_JSON));
+        server.expect(
+                        requestTo(
+                                "http://evolution.test/instance/fetchInstances?instanceName=sabrina-decker"))
+                .andRespond(
+                        withSuccess(
+                                "[{\"name\":\"carol\",\"ownerJid\":\"5511911111111:1@s.whatsapp.net\"}]",
+                                MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> client.requireConnectedImportSession())
+                .isInstanceOf(EvolutionWhatsAppClient.EvolutionClientException.class)
+                .hasMessageContaining("número conectado");
+        server.verify();
+    }
+
+    @Test
+    void parseContactsSkipsForeignInstanceRows() {
+        ObjectMapper mapper = new ObjectMapper();
+        var row = mapper.createObjectNode();
+        row.put("instanceName", "carol");
+        row.put("remoteJid", "5511933333333@s.whatsapp.net");
+        row.put("pushName", "Cliente da Carol");
+        assertThat(
+                        EvolutionWhatsAppClient.parseContacts(
+                                mapper.createArrayNode().add(row), "5511987654321", "sabrina-decker"))
+                .isEmpty();
+    }
+
+    @Test
     void sendTextBlockedWhenDisconnected() {
         server.expect(requestTo("http://evolution.test/instance/connectionState/sabrina-decker"))
                 .andExpect(method(HttpMethod.GET))
@@ -254,6 +362,24 @@ class EvolutionWhatsAppClientTest {
     void requireBrazilWhatsAppNumberNormalizesDddIncludingParana() {
         assertThat(EvolutionWhatsAppClient.requireBrazilWhatsAppNumber("41996047556"))
                 .isEqualTo("5541996047556");
+    }
+
+    private void expectOpenSabrinaSession() {
+        server.expect(requestTo("http://evolution.test/instance/connectionState/sabrina-decker"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(
+                        withSuccess(
+                                "{\"instance\":{\"instanceName\":\"sabrina-decker\",\"state\":\"open\"}}",
+                                MediaType.APPLICATION_JSON));
+        server.expect(
+                        requestTo(
+                                "http://evolution.test/instance/fetchInstances?instanceName=sabrina-decker"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(
+                        withSuccess(
+                                "[{\"name\":\"carol\",\"ownerJid\":\"5511911111111:1@s.whatsapp.net\"},"
+                                        + "{\"name\":\"sabrina-decker\",\"ownerJid\":\"5511987654321:12@s.whatsapp.net\"}]",
+                                MediaType.APPLICATION_JSON));
     }
 
     private void expectStateClose() {

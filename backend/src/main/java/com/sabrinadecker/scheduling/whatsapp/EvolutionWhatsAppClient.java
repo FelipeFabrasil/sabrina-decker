@@ -1,8 +1,10 @@
 package com.sabrinadecker.scheduling.whatsapp;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
@@ -106,6 +108,21 @@ public class EvolutionWhatsAppClient {
                             .retrieve()
                             .body(JsonNode.class);
             String state = readState(body);
+            String reportedInstance = readInstanceName(body);
+            if (reportedInstance != null
+                    && !reportedInstance.equalsIgnoreCase(properties.getInstance())) {
+                log.warn(
+                        "Evolution connectionState instance mismatch: configured={} reported={}",
+                        properties.getInstance(),
+                        reportedInstance);
+                return new ConnectionSnapshot(
+                        true,
+                        true,
+                        "mismatch",
+                        properties.getInstance(),
+                        "A instância WhatsApp conectada não é a desta agenda.",
+                        null);
+            }
             String phone = "open".equalsIgnoreCase(state) ? resolveOwnerPhone() : null;
             return new ConnectionSnapshot(true, true, state, properties.getInstance(), null, phone);
         } catch (RestClientResponseException ex) {
@@ -126,6 +143,177 @@ public class EvolutionWhatsAppClient {
             return new ConnectionSnapshot(
                     true, false, "unreachable", properties.getInstance(), shortMessage(ex), null);
         }
+    }
+
+    /**
+     * Session that contact import may read. Requires Evolution configured, {@code
+     * EVOLUTION_INSTANCE} open, matching instance name, and a resolved owner phone. Never accepts a
+     * client-supplied instance name.
+     */
+    public ConnectedImportSession requireConnectedImportSession() {
+        if (!properties.isConfigured()) {
+            throw new EvolutionClientException(
+                    "WhatsApp não está configurado neste ambiente. Conecte o número da agenda antes de importar.");
+        }
+        ConnectionSnapshot state = connectionState();
+        if (!state.connected()) {
+            throw new EvolutionClientException(
+                    state.detail() != null && !state.detail().isBlank()
+                            ? state.detail()
+                            : DISCONNECTED_DETAIL);
+        }
+        if (state.instance() == null
+                || !state.instance().equalsIgnoreCase(properties.getInstance())) {
+            throw new EvolutionClientException(
+                    "A instância WhatsApp conectada não confere com a desta agenda. Importação recusada.");
+        }
+        if (state.phone() == null || state.phone().isBlank()) {
+            throw new EvolutionClientException(
+                    "Não foi possível confirmar o número conectado desta agenda. Importação recusada.");
+        }
+        return new ConnectedImportSession(
+                properties.getInstance(), PhoneNumbers.canonical(state.phone()));
+    }
+
+    /**
+     * Contacts of the WhatsApp currently paired to {@link EvolutionProperties#getInstance()} only.
+     * Re-checks instance + owner phone after the Evolution call so a swapped session cannot leak
+     * another business's address book.
+     */
+    public List<WhatsAppContact> findContactsForConnectedSession() {
+        ConnectedImportSession before = requireConnectedImportSession();
+        JsonNode body;
+        try {
+            body =
+                    client()
+                            .post()
+                            .uri("/chat/findContacts/" + properties.getInstance())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .body(Map.of("where", Map.of()))
+                            .retrieve()
+                            .body(JsonNode.class);
+        } catch (RestClientException ex) {
+            log.error("findContacts failed for {}: {}", properties.getInstance(), ex.getMessage());
+            throw new EvolutionClientException(
+                    "Não foi possível ler os contatos do WhatsApp conectado.", ex);
+        }
+        ConnectedImportSession after = requireConnectedImportSession();
+        if (!before.instance().equalsIgnoreCase(after.instance())
+                || !PhoneNumbers.same(before.phone(), after.phone())) {
+            throw new EvolutionClientException(
+                    "O WhatsApp conectado mudou durante a leitura. Importação recusada.");
+        }
+        return parseContacts(body, before.phone(), properties.getInstance());
+    }
+
+    /** Package-visible for unit tests. */
+    static List<WhatsAppContact> parseContacts(
+            JsonNode body, String ownerPhone, String expectedInstance) {
+        JsonNode list = contactArray(body);
+        if (list == null) {
+            return List.of();
+        }
+        Map<String, WhatsAppContact> unique = new LinkedHashMap<>();
+        for (JsonNode row : list) {
+            WhatsAppContact contact = parseContact(row, ownerPhone, expectedInstance);
+            if (contact == null) {
+                continue;
+            }
+            unique.putIfAbsent(contact.phone(), contact);
+        }
+        return new ArrayList<>(unique.values());
+    }
+
+    private static JsonNode contactArray(JsonNode body) {
+        if (body == null || body.isNull() || body.isMissingNode()) {
+            return null;
+        }
+        if (body.isArray()) {
+            return body;
+        }
+        for (String key : new String[] {"contacts", "data", "records", "result"}) {
+            if (body.has(key) && body.get(key).isArray()) {
+                return body.get(key);
+            }
+        }
+        return null;
+    }
+
+    private static WhatsAppContact parseContact(
+            JsonNode row, String ownerPhone, String expectedInstance) {
+        if (row == null || !row.isObject()) {
+            return null;
+        }
+        // Contact payloads use `name` for the person's display name — never treat that as instance.
+        String reportedInstance = textOrNull(row, "instanceName");
+        if (reportedInstance == null
+                && row.has("instance")
+                && row.get("instance").isObject()) {
+            reportedInstance = firstText(row.get("instance"), "instanceName", "name");
+        }
+        if (reportedInstance != null
+                && expectedInstance != null
+                && !reportedInstance.equalsIgnoreCase(expectedInstance)) {
+            return null;
+        }
+        if (row.has("isGroup") && row.get("isGroup").asBoolean(false)) {
+            return null;
+        }
+        String jid =
+                firstText(row, "remoteJid", "jid", "id", "wuid");
+        if (jid != null) {
+            String lower = jid.toLowerCase();
+            if (lower.endsWith("@g.us")
+                    || lower.endsWith("@broadcast")
+                    || lower.endsWith("@newsletter")
+                    || lower.contains("status@broadcast")) {
+                return null;
+            }
+        }
+        String phone = contactPhone(row, jid);
+        if (!PhoneNumbers.usableClientPhone(phone)) {
+            return null;
+        }
+        String canonical = PhoneNumbers.canonical(phone);
+        if (ownerPhone != null && PhoneNumbers.same(canonical, ownerPhone)) {
+            return null;
+        }
+        String name = firstText(row, "pushName", "name", "notify", "verifiedName");
+        if (name != null) {
+            name = name.trim();
+            if (name.length() > 120) {
+                name = name.substring(0, 120);
+            }
+        }
+        if (name == null || name.isBlank()) {
+            name = PhoneNumbers.localDisplay(canonical);
+        }
+        return new WhatsAppContact(canonical, name, jid);
+    }
+
+    private static String contactPhone(JsonNode row, String jid) {
+        String number = firstText(row, "number", "phone");
+        if (number != null && PhoneNumbers.usableClientPhone(number)) {
+            return number;
+        }
+        if (jid == null) {
+            return null;
+        }
+        String lower = jid.toLowerCase();
+        if (lower.endsWith("@lid") || lower.endsWith("@g.us")) {
+            return null;
+        }
+        return EvolutionWhatsAppClient.digitsFromJid(jid);
+    }
+
+    private static String firstText(JsonNode node, String... fields) {
+        for (String field : fields) {
+            String value = textOrNull(node, field);
+            if (value != null) {
+                return value;
+            }
+        }
+        return null;
     }
 
     /**
@@ -609,7 +797,7 @@ public class EvolutionWhatsAppClient {
                                             .build())
                             .retrieve()
                             .body(JsonNode.class);
-            return extractOwnerPhone(body);
+            return extractOwnerPhone(body, properties.getInstance());
         } catch (RestClientException ex) {
             log.debug("owner phone lookup skipped: {}", ex.getMessage());
             return null;
@@ -618,14 +806,24 @@ public class EvolutionWhatsAppClient {
 
     /** Package-visible for unit tests. */
     static String extractOwnerPhone(JsonNode body) {
-        if (body == null || body.isNull() || body.isMissingNode()) {
+        return extractOwnerPhone(body, null);
+    }
+
+    /**
+     * Reads the owner phone of {@code expectedInstance} only. If Evolution returns several
+     * instances (shared host), rows that name another business are ignored — never {@code
+     * array[0]}.
+     */
+    static String extractOwnerPhone(JsonNode body, String expectedInstance) {
+        JsonNode row = selectInstanceRow(body, expectedInstance);
+        if (row == null) {
             return null;
         }
+        if (row != body) {
+            return extractOwnerPhone(row, expectedInstance);
+        }
         if (body.isArray()) {
-            if (body.isEmpty()) {
-                return null;
-            }
-            return extractOwnerPhone(body.get(0));
+            return null;
         }
         for (String key : new String[] {"ownerJid", "owner", "wuid", "number", "phone"}) {
             String digits = digitsFromJid(textOrNull(body, key));
@@ -634,7 +832,62 @@ public class EvolutionWhatsAppClient {
             }
         }
         if (body.has("instance")) {
-            return extractOwnerPhone(body.get("instance"));
+            return extractOwnerPhone(body.get("instance"), expectedInstance);
+        }
+        return null;
+    }
+
+    static JsonNode selectInstanceRow(JsonNode body, String expectedInstance) {
+        if (body == null || body.isNull() || body.isMissingNode()) {
+            return null;
+        }
+        if (!body.isArray()) {
+            String name = readInstanceName(body);
+            if (expectedInstance != null
+                    && name != null
+                    && !name.equalsIgnoreCase(expectedInstance)) {
+                return null;
+            }
+            return body;
+        }
+        if (body.isEmpty()) {
+            return null;
+        }
+        JsonNode namedMatch = null;
+        JsonNode unnamed = null;
+        int unnamedCount = 0;
+        for (JsonNode item : body) {
+            String name = readInstanceName(item);
+            if (name != null) {
+                if (expectedInstance == null || name.equalsIgnoreCase(expectedInstance)) {
+                    namedMatch = item;
+                    break;
+                }
+                continue;
+            }
+            unnamedCount++;
+            unnamed = item;
+        }
+        if (namedMatch != null) {
+            return namedMatch;
+        }
+        // Query was already filtered by instanceName; a single unnamed row is acceptable.
+        if (unnamedCount == 1 && body.size() == 1) {
+            return unnamed;
+        }
+        return null;
+    }
+
+    static String readInstanceName(JsonNode body) {
+        if (body == null || !body.isObject()) {
+            return null;
+        }
+        String direct = firstText(body, "instanceName", "name");
+        if (direct != null) {
+            return direct;
+        }
+        if (body.has("instance") && body.get("instance").isObject()) {
+            return firstText(body.get("instance"), "instanceName", "name");
         }
         return null;
     }
@@ -709,6 +962,10 @@ public class EvolutionWhatsAppClient {
 
     public record SendResult(boolean sent, String mode, String detail) {}
 
+    public record ConnectedImportSession(String instance, String phone) {}
+
+    public record WhatsAppContact(String phone, String name, String remoteJid) {}
+
     public record ConnectionSnapshot(
             boolean configured,
             boolean reachable,
@@ -762,6 +1019,10 @@ public class EvolutionWhatsAppClient {
     }
 
     public static class EvolutionClientException extends RuntimeException {
+        public EvolutionClientException(String message) {
+            super(message);
+        }
+
         public EvolutionClientException(String message, Throwable cause) {
             super(message, cause);
         }

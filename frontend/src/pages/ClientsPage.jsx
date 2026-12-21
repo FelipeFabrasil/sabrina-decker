@@ -9,6 +9,7 @@ import {
   PageHeader,
   SkeletonList,
 } from '../components/ui'
+import WhatsAppClientImport from './WhatsAppClientImport'
 
 const emptyForm = { name: '', phone: '', email: '', notes: '' }
 
@@ -20,6 +21,7 @@ export default function ClientsPage() {
   const [query, setQuery] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [showImport, setShowImport] = useState(false)
 
   async function load() {
     setLoading(true)
@@ -109,9 +111,21 @@ export default function ClientsPage() {
         title="Clientes"
         subtitle="Cadastro e WhatsApp"
         actions={
-          <Button type="button" onClick={openCreate}>
-            + Novo cliente
-          </Button>
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setShowForm(false)
+                setShowImport(true)
+              }}
+            >
+              Importar do WhatsApp
+            </Button>
+            <Button type="button" onClick={openCreate}>
+              + Novo cliente
+            </Button>
+          </>
         }
       />
 
@@ -124,6 +138,13 @@ export default function ClientsPage() {
           aria-label="Buscar clientes"
         />
       </div>
+
+      {showImport ? (
+        <WhatsAppClientImport
+          onImported={load}
+          onClose={() => setShowImport(false)}
+        />
+      ) : null}
 
       {showForm ? (
         <section className="card inline-form">

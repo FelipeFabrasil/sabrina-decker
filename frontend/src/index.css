@@ -1926,6 +1926,62 @@ textarea.input {
   }
 }
 
+.import-panel .alert a {
+  color: var(--accent-deep);
+  font-weight: 600;
+}
+
+.import-search {
+  margin: 0 0 12px;
+}
+
+.import-search-meta {
+  margin: 0 0 12px;
+}
+
+.import-text-btn {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--accent-deep);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.import-select-all {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  font-weight: 600;
+}
+
+.import-list {
+  max-height: 28rem;
+  overflow: auto;
+}
+
+.import-row {
+  align-items: flex-start;
+}
+
+.import-row input[type='checkbox'],
+.import-select-all input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  margin-top: 4px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+
+.import-skip-mark {
+  width: 18px;
+  text-align: center;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
 .row-actions {
   display: flex;
   flex-wrap: wrap;
